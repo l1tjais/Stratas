@@ -1,6 +1,8 @@
-# Fixes for the tab bar and colors
-- The round plus button no longer covers a tab when you add a third extra tab. Every tab now gets the same space, with two, three, four or five tabs.
-- Tab names shrink a little instead of getting cut off, also with larger text on your phone.
-- All accent colors fit on one line, and the circles shrink a little on narrower screens instead of getting squashed.
-- When you scroll down, a strip of sky stays behind the clock and phone icons at the top, so they're always easy to read.
-- The buttons on the big card, the water buttons and the mood faces now fit on narrow screens and with larger text.
+# Tabs your way
+- Pick as many tabs as you like on the You tab, and put them in any order with the arrows.
+- Today and You always stay, but you can move them too.
+- When the tabs don't all fit, swipe the bar sideways. Half a tab peeks out at the edge so you know there's more, and the plus button waits at the end of the bar.
+- The tab you're on always slides into view.
+
+# Today
+- The "Close Stratas" button is gone.

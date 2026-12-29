@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -89,6 +91,7 @@ import com.l1tjais.stratas.ui.setup.metric
 import com.l1tjais.stratas.update.UpdateState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.first
 import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
@@ -155,7 +158,7 @@ fun MainShell(updateState: UpdateState, actions: ShellActions, phase: SkyPhase =
     }
 }
 
-private val Tab.icon: ImageVector
+val Tab.icon: ImageVector
     get() = when (this) {
         Tab.Today -> Icons.Outlined.WbSunny
         Tab.Life -> Icons.Outlined.GridView
@@ -169,13 +172,14 @@ private val Tab.icon: ImageVector
         Tab.You -> Icons.Outlined.Person
     }
 
-/** The tabs, with the round plus button raised in the middle. */
+/**
+ * The tabs, with the round plus button raised above the bar.
+ * Up to five tabs share the bar evenly with the plus in the middle. With more, the tabs scroll
+ * sideways under a soft fade that shows there's more, and the plus waits at the end.
+ */
 @Composable
 private fun BottomBar(tabs: List<Tab>, current: Tab, onTab: (Tab) -> Unit, onPlus: () -> Unit) {
     val c = Stratas.colors
-    // The plus takes a slot of its own, the same width as a tab, so nothing overlaps whatever the number of tabs.
-    val left = tabs.take(tabs.size / 2)
-    val right = tabs.drop(left.size)
     val shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
     Box(Modifier.fillMaxWidth()) {
         // The bar itself starts 20dp lower, so the plus can rise above it and still be tapped all over.
@@ -188,10 +192,52 @@ private fun BottomBar(tabs: List<Tab>, current: Tab, onTab: (Tab) -> Unit, onPlu
                 .height(86.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
-            left.forEach { androidx.compose.runtime.key(it) { TabItem(it, it == current, Modifier.weight(1f)) { onTab(it) } } }
-            Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) { PlusButton(onPlus) }
-            right.forEach { androidx.compose.runtime.key(it) { TabItem(it, it == current, Modifier.weight(1f)) { onTab(it) } } }
+            if (tabs.size <= 5) {
+                val left = tabs.take(tabs.size / 2)
+                val right = tabs.drop(left.size)
+                left.forEach { androidx.compose.runtime.key(it) { TabItem(it, it == current, Modifier.weight(1f)) { onTab(it) } } }
+                Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) { PlusButton(onPlus) }
+                right.forEach { androidx.compose.runtime.key(it) { TabItem(it, it == current, Modifier.weight(1f)) { onTab(it) } } }
+            } else {
+                ScrollingTabs(tabs, current, onTab, Modifier.weight(1f))
+                Box(Modifier.width(72.dp).fillMaxHeight(), contentAlignment = Alignment.TopCenter) { PlusButton(onPlus) }
+            }
         }
+    }
+}
+
+@Composable
+private fun ScrollingTabs(tabs: List<Tab>, current: Tab, onTab: (Tab) -> Unit, modifier: Modifier) {
+    val c = Stratas.colors
+    val scroll = rememberScrollState()
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.height(66.dp)) {
+        // Four and a half tabs fit, so half a tab always peeks out at the edge: a sign there's more to swipe to.
+        val itemW = (maxWidth / 4.5f).coerceAtLeast(60.dp)
+        val itemPx = with(androidx.compose.ui.platform.LocalDensity.current) { itemW.toPx() }
+        // Keep the tab you're on in view, for example after picking it from a card.
+        androidx.compose.runtime.LaunchedEffect(current, tabs) {
+            androidx.compose.runtime.snapshotFlow { scroll.viewportSize }.first { it > 0 }
+            val i = tabs.indexOf(current)
+            if (i >= 0) {
+                val start = (i * itemPx).toInt()
+                val end = start + itemPx.toInt()
+                if (start < scroll.value) scroll.animateScrollTo(start)
+                else if (end > scroll.value + scroll.viewportSize) scroll.animateScrollTo(end - scroll.viewportSize)
+            }
+        }
+        Row(Modifier.fillMaxSize().horizontalScroll(scroll)) {
+            tabs.forEach { t -> androidx.compose.runtime.key(t) { TabItem(t, t == current, Modifier.width(itemW)) { onTab(t) } } }
+        }
+        // Soft fades at the edges where more tabs are waiting.
+        val fadeW = 24.dp
+        if (scroll.value > 0) Box(
+            Modifier.align(Alignment.CenterStart).width(fadeW).fillMaxHeight()
+                .background(Brush.horizontalGradient(listOf(c.card, c.card.copy(alpha = 0f)))),
+        )
+        if (scroll.value < scroll.maxValue) Box(
+            Modifier.align(Alignment.CenterEnd).width(fadeW).fillMaxHeight()
+                .background(Brush.horizontalGradient(listOf(c.card.copy(alpha = 0f), c.card))),
+        )
     }
 }
 

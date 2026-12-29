@@ -124,7 +124,6 @@ fun TodayScreen(board: Board, phase: SkyPhase, editing: Boolean, onEditing: (Boo
                     CardGrid(board.cards(env.answers))
                     Spacer(Modifier.height(4.dp))
                     Text("That's all for now.", style = MaterialTheme.typography.bodyMedium, color = c.subtext, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { SoftButton("Close Stratas", env.close) }
                 }
             }
         }

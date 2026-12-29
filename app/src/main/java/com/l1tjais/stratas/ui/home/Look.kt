@@ -110,11 +110,22 @@ enum class Tab(val label: String, val area: Area?) {
     Habits("Habits", Area.Habits), Plans("Plans", Area.Plans), Mind("Mind", Area.Mind),
     You("You", null);
 
-    val movable get() = this != Today && this != You
+    /** Today and You can be moved but never removed. */
+    val removable get() = this != Today && this != You
 }
 
+/** The tabs you can choose from: the general ones and one per part of life you picked. */
+fun availableTabs(a: Answers) = Tab.entries.filter { it.area == null || a.hasArea(it.area) }
+
+/** Your tabs, in your order. Today and You are always there. */
 fun Board.tabs(a: Answers): List<Tab> {
-    val middle = (if (this[Board.TABS] != null) list(Board.TABS).mapNotNull { n -> Tab.entries.firstOrNull { it.name == n } } else listOf(Tab.Life, Tab.Progress))
-        .filter { it.movable && (it.area == null || a.hasArea(it.area)) }
-    return listOf(Tab.Today) + middle + Tab.You
+    val saved = if (this[Board.TABS] != null) list(Board.TABS).mapNotNull { n -> Tab.entries.firstOrNull { it.name == n } }
+    else listOf(Tab.Today, Tab.Life, Tab.Progress, Tab.You)
+    var t = saved.filter { it.area == null || a.hasArea(it.area) }.distinct()
+    // Lists saved before Today and You could move held only the tabs between them.
+    if (Tab.Today !in t) t = listOf(Tab.Today) + t
+    if (Tab.You !in t) t = t + Tab.You
+    return t
 }
+
+fun Board.saveTabs(tabs: List<Tab>) = setList(Board.TABS, tabs.map { it.name })
