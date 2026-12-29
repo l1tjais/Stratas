@@ -60,6 +60,8 @@ class WidgetActions : BroadcastReceiver() {
             Action.BirthdaySeen -> d.put("bday_seen", com.l1tjais.stratas.ui.home.nextBirthday(Answers.get(context))?.name)
             else -> Unit
         }
+        // A one thing that is a goal step gets ticked on the goal too.
+        runCatching { com.l1tjais.stratas.ui.progress.syncOneThing(com.l1tjais.stratas.data.Goals.get(context), d) }
         NowWidgets.refresh(context)
     }
 }

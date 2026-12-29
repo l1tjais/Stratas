@@ -26,9 +26,13 @@ class PickActivity : ComponentActivity() {
                 else -> isSystemInDarkTheme()
             }
             StratasTheme(dark) {
-                val ideas = (d.plans().mapNotNull { it["text"] } + a.list(Q.HABITS_BUILD) + a.list(Q.INSTEAD)).distinct()
+                val steps = runCatching { com.l1tjais.stratas.data.Goals.get(applicationContext).nextSteps().map { it.second.text } }.getOrDefault(emptyList())
+                val ideas = (steps + d.plans().mapNotNull { it["text"] } + a.list(Q.HABITS_BUILD) + a.list(Q.INSTEAD)).distinct()
                 TextDialog("Your one thing today", "Like: go for a run, finish the report", d.text(Days.ONE), ideas) { t ->
-                    if (t != null) { d.put(Days.ONE, t); d.put(Days.ONE_DONE, null) }
+                    if (t != null) {
+                        d.put(Days.ONE, t); d.put(Days.ONE_DONE, null)
+                        runCatching { com.l1tjais.stratas.ui.progress.syncOneThing(com.l1tjais.stratas.data.Goals.get(applicationContext), d) }
+                    }
                     NowWidgets.refresh(applicationContext)
                     finish()
                 }
