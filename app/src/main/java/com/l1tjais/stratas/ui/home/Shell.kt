@@ -1,0 +1,403 @@
+package com.l1tjais.stratas.ui.home
+
+import android.app.Activity
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.EventNote
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Insights
+import androidx.compose.material.icons.outlined.MonitorWeight
+import androidx.compose.material.icons.outlined.People
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.material.icons.outlined.SelfImprovement
+import androidx.compose.material.icons.outlined.WaterDrop
+import androidx.compose.material.icons.outlined.WbSunny
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import com.l1tjais.stratas.data.Answers
+import com.l1tjais.stratas.data.Board
+import com.l1tjais.stratas.data.Days
+import com.l1tjais.stratas.data.Q
+import com.l1tjais.stratas.learn.AppJournal
+import com.l1tjais.stratas.learn.UsageInsights
+import com.l1tjais.stratas.ui.InsightsBody
+import com.l1tjais.stratas.ui.SectionLabel
+import com.l1tjais.stratas.ui.SkyPhase
+import com.l1tjais.stratas.ui.Stratas
+import com.l1tjais.stratas.ui.StratasCard
+import com.l1tjais.stratas.ui.rememberSkyPhase
+import com.l1tjais.stratas.ui.setup.Area
+import com.l1tjais.stratas.ui.setup.hasArea
+import com.l1tjais.stratas.ui.setup.metric
+import com.l1tjais.stratas.update.UpdateState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
+import java.time.format.TextStyle
+import java.util.Locale
+
+/** What the main screen needs from the app around it. */
+class ShellActions(
+    val onCheckForUpdates: () -> Unit,
+    val onUpdate: () -> Unit,
+    val onAllowInstalls: () -> Unit,
+    val onShowWhatsNew: () -> Unit,
+    val onEditAnswers: () -> Unit,
+)
+
+/** The app after setup: the tab you're on, the bar of tabs at the bottom, and the plus button. */
+@Composable
+fun MainShell(updateState: UpdateState, actions: ShellActions, phase: SkyPhase = rememberSkyPhase(), startTab: Tab = Tab.Today) {
+    val context = LocalContext.current
+    val answers = remember { Answers.get(context) }
+    val board = remember { Board.get(context) }
+    val days = remember { Days.get(context) }
+    var access by remember { mutableStateOf(UsageInsights.hasAccess(context)) }
+    var refresh by remember { mutableIntStateOf(0) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { access = UsageInsights.hasAccess(context); refresh++ }
+    // First: still looking. Second: what was found, if anything.
+    val usage by produceState(false to (null as com.l1tjais.stratas.learn.Insights?), access, refresh) {
+        value = true to if (access) withContext(Dispatchers.Default) { runCatching { UsageInsights.compute(context) }.getOrNull() } else null
+    }
+
+    val tabs = board.tabs(answers)
+    var tabName by rememberSaveable { mutableStateOf(startTab.name) }
+    val tab = tabs.firstOrNull { it.name == tabName } ?: Tab.Today
+    var editing by rememberSaveable { mutableStateOf(false) }
+    var adding by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(tab) { AppJournal.onScreen(tab.label) }
+    BackHandler(enabled = tab != Tab.Today || editing) { if (editing) editing = false else tabName = Tab.Today.name }
+
+    val env = Env(
+        answers = answers,
+        days = days,
+        access = access,
+        insights = usage.second,
+        loaded = usage.first,
+        onEditAnswers = actions.onEditAnswers,
+        onAllowUsage = { UsageInsights.openAccessSettings(context) },
+        openTab = { t -> tabName = t.name },
+        close = { (context as? Activity)?.moveTaskToBack(true) },
+    )
+    CompositionLocalProvider(LocalEnv provides env) {
+        Column(Modifier.fillMaxSize().background(Stratas.colors.background)) {
+            Box(Modifier.weight(1f)) {
+                AnimatedContent(tab, transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(180)) }, label = "tab") { t ->
+                    when (t) {
+                        Tab.Today -> TodayScreen(board, phase, editing) { editing = it }
+                        Tab.Life -> LifePage(board, phase)
+                        Tab.Progress -> ProgressPage(board, phase)
+                        Tab.You -> YouPage(board, phase, updateState, actions) { editing = true; tabName = Tab.Today.name }
+                        else -> AreaPage(t, board, phase)
+                    }
+                }
+            }
+            BottomBar(tabs, tab, onTab = { tabName = it.name; if (it != Tab.Today) editing = false }, onPlus = { adding = true })
+        }
+        if (adding) QuickAdd { adding = false }
+    }
+}
+
+private val Tab.icon: ImageVector
+    get() = when (this) {
+        Tab.Today -> Icons.Outlined.WbSunny
+        Tab.Life -> Icons.Outlined.GridView
+        Tab.Progress -> Icons.Outlined.Insights
+        Tab.Money -> Icons.Outlined.AccountBalanceWallet
+        Tab.Health -> Icons.Outlined.FavoriteBorder
+        Tab.People -> Icons.Outlined.People
+        Tab.Habits -> Icons.Outlined.Repeat
+        Tab.Plans -> Icons.Outlined.EventNote
+        Tab.Mind -> Icons.Outlined.SelfImprovement
+        Tab.You -> Icons.Outlined.Person
+    }
+
+/** The tabs, with the round plus button raised in the middle. */
+@Composable
+private fun BottomBar(tabs: List<Tab>, current: Tab, onTab: (Tab) -> Unit, onPlus: () -> Unit) {
+    val c = Stratas.colors
+    val left = tabs.take((tabs.size + 1) / 2)
+    val right = tabs.drop(left.size)
+    Box(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
+                .background(c.card)
+                .border(1.dp, c.line, RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(horizontal = 8.dp)
+                .height(66.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            left.forEach { TabItem(it, it == current, Modifier.weight(1f)) { onTab(it) } }
+            Spacer(Modifier.width(72.dp))
+            right.forEach { TabItem(it, it == current, Modifier.weight(1f)) { onTab(it) } }
+        }
+        Box(
+            Modifier
+                .align(Alignment.TopCenter)
+                .offset(y = (-18).dp)
+                .size(58.dp)
+                .clip(CircleShape)
+                .background(Brush.linearGradient(listOf(c.accent, c.rose)))
+                .border(4.dp, c.background, CircleShape)
+                .clickable(onClick = onPlus),
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Outlined.Add, "Quick add", tint = c.onAccent, modifier = Modifier.size(28.dp)) }
+    }
+}
+
+@Composable
+private fun TabItem(tab: Tab, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val c = Stratas.colors
+    val color by animateColorAsState(if (selected) c.accent else c.subtext, tween(200), label = "tab")
+    Column(
+        modifier.clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick).padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(tab.icon, null, tint = color, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.height(3.dp))
+        Text(tab.label, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = MaterialTheme.typography.bodySmall.letterSpacing), color = color, maxLines = 1)
+    }
+}
+
+// ---------- Plus button ----------
+
+/** Quick things to log without hunting for them. Only what fits the parts of life you picked. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun QuickAdd(onClose: () -> Unit) {
+    val env = LocalEnv.current
+    val c = Stratas.colors
+    val context = LocalContext.current
+    val a = env.answers
+    val d = env.days
+    var dialog by remember { mutableStateOf<String?>(null) }
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.background) {
+        Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Quick add", style = MaterialTheme.typography.headlineSmall, color = c.text)
+            QuickRow(Icons.Outlined.Flag, Tint.Lavender, "My one thing today", d.text(Days.ONE) ?: "The one thing that matters") { dialog = "one" }
+            if (a.hasArea(Area.Plans)) QuickRow(Icons.Outlined.EventNote, Tint.Lavender, "A plan for today", "${d.plans().size} of 3 so far") { dialog = "plan" }
+            if (a.hasArea(Area.Health)) {
+                QuickRow(Icons.Outlined.WaterDrop, Tint.Sky, "A glass of water", "${d.int(Days.WATER) ?: 0} today") {
+                    d.put(Days.WATER, (d.int(Days.WATER) ?: 0) + 1)
+                    Toast.makeText(context, "Glass ${d.int(Days.WATER)} logged", Toast.LENGTH_SHORT).show()
+                    onClose()
+                }
+                QuickRow(Icons.Outlined.MonitorWeight, Tint.Rose, "My weight", "With a slider") { dialog = "weight" }
+            }
+            if (a.hasArea(Area.Mind)) StratasCard {
+                SectionLabel("How I feel", Icons.Outlined.SelfImprovement, Tint.Sage.color)
+                Spacer(Modifier.height(12.dp))
+                CompositionLocalProvider(LocalTint provides Tint.Sage.color) { MoodRow(d.int(Days.MOOD), 34.dp) { d.put(Days.MOOD, it) } }
+            }
+            val habits = a.list(Q.HABITS_BUILD)
+            if (a.hasArea(Area.Habits) && habits.isNotEmpty()) StratasCard {
+                SectionLabel("Done today", Icons.Outlined.Repeat, Tint.Coral.color)
+                Spacer(Modifier.height(12.dp))
+                com.l1tjais.stratas.ui.setup.Pills(habits, { it in d.doneHabits() }) { d.toggleHabit(it) }
+            }
+        }
+    }
+    when (dialog) {
+        "one" -> TextDialog("Your one thing today", "Like: go for a run", d.text(Days.ONE), (a.list(Q.HABITS_BUILD) + a.list(Q.INSTEAD)).distinct()) { t ->
+            if (t != null) { d.put(Days.ONE, t); d.put(Days.ONE_DONE, null); onClose() }
+            dialog = null
+        }
+        "plan" -> TextDialog("A plan for today", "Like: call mum, gym at 6") { t ->
+            if (t != null) { d.setPlans((d.plans() + mapOf("text" to t)).takeLast(3)); onClose() }
+            dialog = null
+        }
+        "weight" -> WeightDialog(d.lastWeight()?.second ?: a.float(Q.WEIGHT) ?: 70f, a.metric(), { dialog = null }) { d.put(Days.WEIGHT, it); dialog = null; onClose() }
+    }
+}
+
+@Composable
+private fun QuickRow(icon: ImageVector, tint: Tint, title: String, line: String, onClick: () -> Unit) {
+    val c = Stratas.colors
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.card).border(1.dp, c.line, RoundedCornerShape(22.dp)).clickable(onClick = onClick).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(c.chip), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = tint.color, modifier = Modifier.size(20.dp))
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = c.text)
+            Text(line, style = MaterialTheme.typography.bodySmall, color = c.subtext, maxLines = 1)
+        }
+        Icon(Icons.Outlined.Add, null, tint = c.subtext)
+    }
+}
+
+// ---------- The other tabs ----------
+
+/** Everything, in one place, grouped by part of life. Today stays light because this exists. */
+@Composable
+private fun LifePage(board: Board, phase: SkyPhase) {
+    val a = LocalEnv.current.answers
+    SkyPage(board, phase, null, "Your life") {
+        Group(null, listOf(CardKind.ScreenTime, CardKind.Instead, CardKind.Learning))
+        Area.entries.filter { a.hasArea(it) }.forEach { area -> Group(area.title, CardKind.entries.filter { it.area == area }) }
+        Group("Where you're heading", listOf(CardKind.Goal))
+    }
+}
+
+@Composable
+private fun Group(title: String?, kinds: List<CardKind>) {
+    // A label only when it says more than the card's own title.
+    if (title != null && kinds.size > 1) {
+        Spacer(Modifier.height(4.dp))
+        SectionLabel(title)
+    }
+    CardGrid(kinds.map { Placed(it, true, it.tint) })
+}
+
+/** A tab for one part of life. For now it holds that part's cards; each part grows its own screen later. */
+@Composable
+private fun AreaPage(tab: Tab, board: Board, phase: SkyPhase) {
+    val c = Stratas.colors
+    val area = tab.area ?: return
+    SkyPage(board, phase, null, area.title) {
+        CardGrid(CardKind.entries.filter { it.area == area }.map { Placed(it, true, it.tint) })
+        Text(
+            "More for ${area.title.lowercase()} is on the way in a coming update.",
+            style = MaterialTheme.typography.bodySmall,
+            color = c.subtext,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        )
+    }
+}
+
+/** Your week at a glance, then what Stratas learned about your phone time. */
+@Composable
+private fun ProgressPage(board: Board, phase: SkyPhase) {
+    SkyPage(board, phase, null, "Progress") {
+        WeekCard()
+        InsightsBody()
+    }
+}
+
+@Composable
+private fun WeekCard() {
+    val env = LocalEnv.current
+    val c = Stratas.colors
+    val a = env.answers
+    val d = env.days
+    val today = LocalDate.now()
+    val week = (6 downTo 0).map { today.minusDays(it.toLong()) }
+    val habits = a.list(Q.HABITS_BUILD)
+    StratasCard {
+        SectionLabel("Your week", Icons.Outlined.Insights)
+        Spacer(Modifier.height(14.dp))
+        WeekRow(null, week) { day ->
+            Text(
+                day.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.getDefault()),
+                style = MaterialTheme.typography.labelSmall,
+                color = if (day == today) c.accent else c.subtext,
+            )
+        }
+        WeekRow("One thing", week) { day -> Dot(d.text(Days.ONE, day) != null, d.text(Days.ONE_DONE, day) == "yes", Tint.Lavender) }
+        if (a.hasArea(Area.Habits) && habits.isNotEmpty()) WeekRow("Habits", week) { day ->
+            val n = d.doneHabits(day).count { it in habits }
+            Text(if (n == 0) "·" else "$n", style = MaterialTheme.typography.titleSmall, color = if (n == 0) c.subtext else Tint.Coral.color)
+        }
+        if (a.hasArea(Area.Health)) WeekRow("Water", week) { day ->
+            val n = d.int(Days.WATER, day) ?: 0
+            Text(if (n == 0) "·" else "$n", style = MaterialTheme.typography.titleSmall, color = if (n == 0) c.subtext else Tint.Sky.color)
+        }
+        if (a.hasArea(Area.Mind)) WeekRow("Mood", week) { day ->
+            val m = d.int(Days.MOOD, day)
+            if (m == null) Text("·", style = MaterialTheme.typography.titleSmall, color = c.subtext)
+            else Icon(Moods[m - 1].first, Moods[m - 1].second, tint = Tint.Sage.color, modifier = Modifier.size(20.dp))
+        }
+        env.insights?.let { ins ->
+            WeekRow("Phone", week) { day ->
+                val ms = ins.perDay.firstOrNull { it.date == day }?.screenMs
+                Text(ms?.let { if (it < 3_600_000) "${it / 60_000}m" else "%.1fh".format(Locale.US, it / 3_600_000f).replace(".0h", "h") } ?: "·", style = MaterialTheme.typography.bodySmall, color = c.text, maxLines = 1)
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "Days fill in as you use Stratas.",
+            style = MaterialTheme.typography.bodySmall,
+            color = c.subtext,
+        )
+    }
+}
+
+@Composable
+private fun WeekRow(label: String?, week: List<LocalDate>, cell: @Composable (LocalDate) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label ?: "", style = MaterialTheme.typography.bodySmall, color = Stratas.colors.subtext, modifier = Modifier.width(72.dp), maxLines = 1)
+        week.forEach { day -> Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { cell(day) } }
+    }
+}
+
+@Composable
+private fun Dot(set: Boolean, done: Boolean, tint: Tint) {
+    val c = Stratas.colors
+    Box(
+        Modifier.size(14.dp).clip(CircleShape)
+            .background(if (done) tint.color else androidx.compose.ui.graphics.Color.Transparent)
+            .border(2.dp, if (set) tint.color else c.chip, CircleShape),
+    )
+}

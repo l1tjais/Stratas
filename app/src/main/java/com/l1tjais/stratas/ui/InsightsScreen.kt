@@ -65,11 +65,7 @@ import java.util.Locale
 @Composable
 fun InsightsScreen(onBack: () -> Unit) {
     BackHandler(onBack = onBack)
-    val context = LocalContext.current
     val c = Stratas.colors
-    val data by produceState<Pair<Insights?, AppJournal.Summary?>?>(null) {
-        value = withContext(Dispatchers.Default) { UsageInsights.compute(context) to AppJournal.summary(context) }
-    }
     Column(
         Modifier
             .fillMaxSize()
@@ -83,6 +79,19 @@ fun InsightsScreen(onBack: () -> Unit) {
             IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", tint = c.text) }
             Text("What I've learned", style = MaterialTheme.typography.headlineSmall, color = c.text)
         }
+        InsightsBody()
+    }
+}
+
+/** The cards of what Stratas has learned, for use inside any page. */
+@Composable
+fun InsightsBody() {
+    val context = LocalContext.current
+    val c = Stratas.colors
+    val data by produceState<Pair<Insights?, AppJournal.Summary?>?>(null) {
+        value = withContext(Dispatchers.Default) { UsageInsights.compute(context) to AppJournal.summary(context) }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val ins = data?.first
         when {
             data == null -> Text("Looking at the last few days…", color = c.subtext, modifier = Modifier.padding(6.dp))

@@ -1,0 +1,120 @@
+package com.l1tjais.stratas.ui.home
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.EventNote
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.Insights
+import androidx.compose.material.icons.outlined.MonitorWeight
+import androidx.compose.material.icons.outlined.Park
+import androidx.compose.material.icons.outlined.People
+import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.material.icons.outlined.SelfImprovement
+import androidx.compose.material.icons.outlined.WaterDrop
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.l1tjais.stratas.data.Answers
+import com.l1tjais.stratas.data.Board
+import com.l1tjais.stratas.data.Q
+import com.l1tjais.stratas.ui.SkyPhase
+import com.l1tjais.stratas.ui.Stratas
+import com.l1tjais.stratas.ui.setup.Area
+import com.l1tjais.stratas.ui.setup.hasArea
+
+/** Soft sunrise colors you can give the app, or a single card. One shade for Dusk, a deeper one for Daybreak. */
+enum class Tint(val label: String, val dark: Color, val light: Color) {
+    Gold("Gold", Color(0xFFEDB872), Color(0xFFC77A2E)),
+    Coral("Coral", Color(0xFFE39A86), Color(0xFFC9644F)),
+    Rose("Rose", Color(0xFFE7A0B5), Color(0xFFB85C7A)),
+    Sky("Sky", Color(0xFF9DB3CF), Color(0xFF5679A0)),
+    Sage("Sage", Color(0xFFA9C2A0), Color(0xFF5E8A5A)),
+    Lavender("Lavender", Color(0xFFB9A6DA), Color(0xFF7D66B0));
+
+    val color: Color @Composable get() = if (Stratas.colors.isDark) dark else light
+}
+
+/** Colors for the big main card. "Sky" follows the sky at the top, so it changes through the day. */
+enum class Hero(val label: String, val from: Color, val to: Color) {
+    Sky("Follow the sky", Color.Unspecified, Color.Unspecified),
+    Dawn("Dawn", Color(0xFF8E6A8E), Color(0xFFD98F86)),
+    Golden("Golden", Color(0xFFC9784F), Color(0xFFE7AE68)),
+    Lilac("Lilac", Color(0xFF6E5F86), Color(0xFFB58AA6)),
+    Sea("Sea", Color(0xFF55708F), Color(0xFF8FA9C6)),
+    Meadow("Meadow", Color(0xFF55735F), Color(0xFF9CB58F));
+
+    fun colors(phase: SkyPhase): Pair<Color, Color> = if (this == Sky) phase.top to phase.middle else from to to
+}
+
+enum class SkySize(val label: String, val dp: Int) { Tall("Tall", 300), Short("Short", 210), Off("Off", 0) }
+
+/** Every card the dashboard can hold. Cards for a part of life only show when you picked that part in setup. */
+enum class CardKind(val title: String, val icon: ImageVector, val area: Area?, val tint: Tint, val line: String) {
+    ScreenTime("Screen time", Icons.Outlined.PhoneAndroid, null, Tint.Gold, "Today against your goal"),
+    Instead("Instead of scrolling", Icons.Outlined.Park, null, Tint.Sage, "Something you'd rather do"),
+    Goal("Your 3 months", Icons.Outlined.Flag, null, Tint.Lavender, "Where you're heading, and why"),
+    Learning("What I'm learning", Icons.Outlined.Insights, null, Tint.Sky, "Your busiest hour and biggest pull"),
+    Habits("Habits", Icons.Outlined.Repeat, Area.Habits, Tint.Coral, "Tick off today's habits"),
+    Water("Water", Icons.Outlined.WaterDrop, Area.Health, Tint.Sky, "Glasses today"),
+    Weight("Weight", Icons.Outlined.MonitorWeight, Area.Health, Tint.Rose, "Where you are and your goal"),
+    Money("Money", Icons.Outlined.AccountBalanceWallet, Area.Money, Tint.Gold, "Payday and your daily budget"),
+    People("People", Icons.Outlined.People, Area.People, Tint.Rose, "Next birthday, people who matter"),
+    Plans("Today's plans", Icons.Outlined.EventNote, Area.Plans, Tint.Lavender, "Up to three things for today"),
+    Mood("Mood", Icons.Outlined.SelfImprovement, Area.Mind, Tint.Sage, "How you feel today");
+
+    fun available(a: Answers) = area == null || a.hasArea(area)
+}
+
+data class Placed(val kind: CardKind, val wide: Boolean, val tint: Tint)
+
+/** The cards on Today, in order. Until you change them, a simple set chosen from your answers. */
+fun Board.cards(a: Answers): List<Placed> {
+    val saved = list(Board.CARDS).mapNotNull { raw ->
+        val p = raw.split('|')
+        val kind = CardKind.entries.firstOrNull { it.name == p.getOrNull(0) } ?: return@mapNotNull null
+        Placed(kind, p.getOrNull(1) == "wide", Tint.entries.firstOrNull { it.name == p.getOrNull(2) } ?: kind.tint)
+    }
+    val list = if (this[Board.CARDS] != null) saved else defaultCards(a)
+    return list.filter { it.kind.available(a) }
+}
+
+fun Board.saveCards(cards: List<Placed>) =
+    set(Board.CARDS, org.json.JSONArray(cards.map { "${it.kind.name}|${if (it.wide) "wide" else "half"}|${it.tint.name}" }).toString())
+
+/** Very little by default: screen time and the one part of life you said to start with. */
+fun defaultCards(a: Answers): List<Placed> {
+    val focus = when (a[Q.FIRST_FOCUS]) {
+        Area.Money.title -> CardKind.Money
+        Area.Health.title -> if ("Lose weight" in a.list(Q.HEALTH_FOCUS)) CardKind.Weight else CardKind.Water
+        Area.People.title -> CardKind.People
+        Area.Habits.title -> CardKind.Habits
+        Area.Plans.title -> CardKind.Plans
+        Area.Mind.title -> CardKind.Mood
+        else -> null
+    } ?: when {
+        a.list(Q.INSTEAD).isNotEmpty() -> CardKind.Instead
+        else -> CardKind.entries.firstOrNull { it.area != null && it.available(a) } ?: CardKind.Goal
+    }
+    return listOf(Placed(CardKind.ScreenTime, false, CardKind.ScreenTime.tint), Placed(focus, false, focus.tint))
+}
+
+fun Board.accent(): Tint? = Tint.entries.firstOrNull { it.name == this[Board.ACCENT] }
+fun Board.hero(): Hero = Hero.entries.firstOrNull { it.name == this[Board.HERO] } ?: Hero.Sky
+fun Board.sky(): SkySize = SkySize.entries.firstOrNull { it.name == this[Board.SKY] } ?: SkySize.Tall
+
+/** The tabs between Today and You. */
+enum class Tab(val label: String, val area: Area?) {
+    Today("Today", null), Life("Life", null), Progress("Progress", null),
+    Money("Money", Area.Money), Health("Health", Area.Health), People("People", Area.People),
+    Habits("Habits", Area.Habits), Plans("Plans", Area.Plans), Mind("Mind", Area.Mind),
+    You("You", null);
+
+    val movable get() = this != Today && this != You
+}
+
+fun Board.tabs(a: Answers): List<Tab> {
+    val middle = (if (this[Board.TABS] != null) list(Board.TABS).mapNotNull { n -> Tab.entries.firstOrNull { it.name == n } } else listOf(Tab.Life, Tab.Progress))
+        .filter { it.movable && (it.area == null || a.hasArea(it.area)) }
+    return listOf(Tab.Today) + middle + Tab.You
+}

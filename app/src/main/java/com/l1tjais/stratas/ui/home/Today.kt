@@ -1,0 +1,493 @@
+package com.l1tjais.stratas.ui.home
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.ArrowDownward
+import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.Bedtime
+import androidx.compose.material.icons.outlined.Cake
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.WbTwilight
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.l1tjais.stratas.data.Board
+import com.l1tjais.stratas.data.Days
+import com.l1tjais.stratas.data.Q
+import com.l1tjais.stratas.ui.AccentButton
+import com.l1tjais.stratas.ui.SectionLabel
+import com.l1tjais.stratas.ui.SkyPhase
+import com.l1tjais.stratas.ui.SkyScene
+import com.l1tjais.stratas.ui.SoftButton
+import com.l1tjais.stratas.ui.Stratas
+import com.l1tjais.stratas.ui.StratasCard
+import com.l1tjais.stratas.ui.duration
+import java.time.Duration
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/**
+ * Today: the sky, one main card with the one thing that matters now, and a few small cards.
+ * Then it ends, so you can put the phone down.
+ */
+@Composable
+fun TodayScreen(board: Board, phase: SkyPhase, editing: Boolean, onEditing: (Boolean) -> Unit) {
+    val env = LocalEnv.current
+    val c = Stratas.colors
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { visible = true }
+
+    SkyPage(
+        board = board,
+        phase = phase,
+        kicker = "${today()} · ${phase.label()}",
+        title = greeting() + (env.answers.name?.let { ", $it" } ?: ""),
+        tall = true,
+        action = {
+            IconButton({ onEditing(!editing) }) {
+                Icon(if (editing) Icons.Outlined.CheckCircle else Icons.Outlined.Tune, if (editing) "Done" else "Arrange cards", tint = it)
+            }
+        },
+    ) {
+        AnimatedContent(editing, transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(tween(200)) }, label = "edit") { edit ->
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (edit) {
+                    EditCards(board) { onEditing(false) }
+                } else {
+                    AnimatedVisibility(visible, enter = fadeIn(tween(700)) + slideInVertically(tween(700)) { it / 6 }) {
+                        HeroCard(board.hero(), phase)
+                    }
+                    CardGrid(board.cards(env.answers))
+                    Spacer(Modifier.height(4.dp))
+                    Text("That's all for now.", style = MaterialTheme.typography.bodyMedium, color = c.subtext, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { SoftButton("Close Stratas", env.close) }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The sky across the top with a title on it, then the page's cards, starting on the hills.
+ * [content] is laid out in a column with the screen's side margins.
+ */
+@Composable
+fun SkyPage(
+    board: Board,
+    phase: SkyPhase,
+    kicker: String?,
+    title: String,
+    tall: Boolean = false,
+    action: (@Composable (tint: Color) -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val c = Stratas.colors
+    val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val size = board.sky()
+    val skyDp = when {
+        size == SkySize.Off -> 0
+        tall -> size.dp
+        else -> (size.dp * 0.62f).toInt()
+    }
+    val onSky = if (skyDp == 0) c.text else if (phase.isBright) Color(0xFF33292B) else Color(0xFFFFF7F0)
+    val onSkySoft = if (skyDp == 0) c.subtext else if (phase.isBright) Color(0xFF5C4A45) else Color(0xFFF3E4DC)
+    Column(Modifier.fillMaxSize().background(c.background).verticalScroll(rememberScrollState())) {
+        Box {
+            if (skyDp > 0) SkyScene(phase, c.background, Modifier.fillMaxWidth().height(skyDp.dp + topInset))
+            Column(
+                Modifier
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                    .padding(horizontal = 18.dp)
+                    .padding(top = 14.dp),
+            ) {
+                Row(verticalAlignment = Alignment.Top) {
+                    Column(Modifier.weight(1f).padding(top = 6.dp)) {
+                        if (kicker != null) {
+                            Text(kicker, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold), color = onSkySoft)
+                            Spacer(Modifier.height(4.dp))
+                        }
+                        Text(title, style = MaterialTheme.typography.headlineMedium, color = onSky)
+                    }
+                    action?.invoke(onSky)
+                }
+                // The first card sits on the hills.
+                val headerDp = if (kicker != null) 76 else 58
+                Spacer(Modifier.height((skyDp - headerDp - 80).coerceAtLeast(18).dp))
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+                Spacer(Modifier.height(24.dp))
+            }
+        }
+    }
+}
+
+/** Cards two by two. Half cards next to each other always get the same height. */
+@Composable
+fun CardGrid(cards: List<Placed>) {
+    val env = LocalEnv.current
+    val rows = buildList<List<Placed>> {
+        var i = 0
+        while (i < cards.size) {
+            val p = cards[i]
+            if (!p.wide && i + 1 < cards.size && !cards[i + 1].wide) { add(listOf(p, cards[i + 1])); i += 2 } else { add(listOf(p)); i++ }
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        rows.forEach { row ->
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                row.forEach { p ->
+                    DashCard(p.kind, p.tint, Modifier.weight(1f).fillMaxHeight(), onClick = p.kind.tapTarget()?.let { t -> { env.openTab(t) } }) {
+                        CardBody(p.kind, p.wide)
+                    }
+                }
+                // A half card on its own keeps its size, with room beside it.
+                if (row.size == 1 && !row[0].wide) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+// ---------- The main card ----------
+
+private enum class NowKind { Late, One, OverGoal, Birthday, OneDone, Pick }
+
+private class Now(val kind: NowKind, val label: String, val icon: ImageVector, val title: String, val line: String?)
+
+/** Picks the one thing that matters right now, from your answers, your day and your phone time. */
+@Composable
+private fun rememberNow(): Now {
+    val env = LocalEnv.current
+    val a = env.answers
+    val d = env.days
+    val now = LocalTime.now()
+    val wake = parseTime(a[Q.WAKE]) ?: LocalTime.of(7, 0)
+    val sleep = parseTime(a[Q.SLEEP]) ?: LocalTime.of(23, 0)
+    val one = d.text(Days.ONE)
+    val oneDone = d.text(Days.ONE_DONE) == "yes"
+    val todayMs = env.insights?.today?.screenMs
+    val goalMs = a.float(Q.SCREEN_GOAL)?.let { (it * 3_600_000).toLong() }
+    val bday = nextBirthday(a)?.takeIf { it.inDays == 0L && d.text("bday_seen") != it.name }
+    val instead = a.list(Q.INSTEAD).let { if (it.isEmpty()) null else it[(LocalDate.now().dayOfYear + (d.int("instead") ?: 0)) % it.size] }
+    return when {
+        isLate(now, wake, sleep) -> Now(NowKind.Late, "Bedtime", Icons.Outlined.Bedtime, "It's past your bedtime", "Sleep beats scrolling. Everything will still be here tomorrow.")
+        bday != null -> Now(NowKind.Birthday, "Today", Icons.Outlined.Cake, "It's ${bday.name}'s birthday", "Call them, or send a message from the heart.")
+        one != null && !oneDone -> Now(NowKind.One, "Your one thing", Icons.Outlined.Flag, one, "Do this and today counts.")
+        todayMs != null && goalMs != null && todayMs > goalMs -> Now(
+            NowKind.OverGoal, "Phone time", Icons.Outlined.PhoneAndroid, "You've hit today's phone goal",
+            "${duration(todayMs)} so far." + (instead?.let { " Maybe ${it.lowercase()} instead?" } ?: " Time to put it down."),
+        )
+        one != null -> Now(NowKind.OneDone, "Your one thing", Icons.Outlined.CheckCircle, "Done: $one", "That was the big one. The rest is a bonus.")
+        else -> Now(NowKind.Pick, "Right now", Icons.Outlined.WbTwilight, "What's the one thing that matters today?", "Pick one. Stratas keeps it here until it's done.")
+    }
+}
+
+fun parseTime(s: String?): LocalTime? = s?.let { runCatching { LocalTime.parse(it) }.getOrNull() }
+
+/** True between your bedtime and an hour before you wake up. */
+fun isLate(now: LocalTime, wake: LocalTime, sleep: LocalTime): Boolean {
+    val until = wake.minusHours(1)
+    return if (sleep.isBefore(until)) !now.isBefore(sleep) && now.isBefore(until)
+    else !now.isBefore(sleep) || now.isBefore(until)
+}
+
+@Composable
+private fun HeroCard(hero: Hero, phase: SkyPhase) {
+    val env = LocalEnv.current
+    val d = env.days
+    val (from, to) = hero.colors(phase)
+    val light = lerp(from, to, 0.5f).luminance() > 0.5f
+    val ink = if (light) Color(0xFF33292B) else Color(0xFFFFF7F0)
+    val soft = ink.copy(alpha = 0.78f)
+    val now = rememberNow()
+    var picking by remember { mutableStateOf(false) }
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(30.dp))
+            .background(Brush.linearGradient(listOf(from, to)))
+            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(30.dp))
+            .padding(22.dp)
+            .animateContentSize(),
+    ) {
+        SectionLabel(now.label, now.icon, color = soft)
+        Spacer(Modifier.height(10.dp))
+        Text(now.title, style = MaterialTheme.typography.headlineSmall, color = ink)
+        now.line?.let {
+            Spacer(Modifier.height(6.dp))
+            Text(it, style = MaterialTheme.typography.bodyMedium, color = soft)
+        }
+        Spacer(Modifier.height(16.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            when (now.kind) {
+                NowKind.Late -> HeroButton("Good night", ink, from, env.close)
+                NowKind.Birthday -> HeroButton("Done", ink, from) { d.put("bday_seen", nextBirthday(env.answers)?.name) }
+                NowKind.One -> {
+                    HeroButton("Done", ink, from) { d.put(Days.ONE_DONE, "yes") }
+                    HeroGhost("Change", ink) { picking = true }
+                }
+                NowKind.OverGoal -> HeroButton("Put the phone down", ink, from, env.close)
+                NowKind.OneDone -> {
+                    HeroButton("Put the phone down", ink, from, env.close)
+                    HeroGhost("Undo", ink) { d.put(Days.ONE_DONE, null) }
+                }
+                NowKind.Pick -> HeroButton("Pick it", ink, from) { picking = true }
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        DayLine(ink, soft)
+    }
+    if (picking) {
+        val a = env.answers
+        val ideas = (d.plans().mapNotNull { it["text"] } + a.list(Q.HABITS_BUILD) + a.list(Q.INSTEAD)).distinct()
+        TextDialog("Your one thing today", "Like: go for a run, finish the report", d.text(Days.ONE), ideas) { t ->
+            picking = false
+            if (t != null) { d.put(Days.ONE, t); d.put(Days.ONE_DONE, null) }
+        }
+    }
+}
+
+@Composable
+private fun HeroButton(text: String, ink: Color, under: Color, onClick: () -> Unit) {
+    Box(
+        Modifier.height(44.dp).clip(RoundedCornerShape(22.dp)).background(ink).clickable(onClick = onClick).padding(horizontal = 20.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, style = MaterialTheme.typography.labelLarge, color = if (ink.luminance() > 0.5f) Color(0xFF33292B) else Color(0xFFFFF7F0)) }
+}
+
+@Composable
+private fun HeroGhost(text: String, ink: Color, onClick: () -> Unit) {
+    Box(
+        Modifier.height(44.dp).clip(RoundedCornerShape(22.dp)).border(1.dp, ink.copy(alpha = 0.4f), RoundedCornerShape(22.dp)).clickable(onClick = onClick).padding(horizontal = 18.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, style = MaterialTheme.typography.labelLarge, color = ink) }
+}
+
+/** Your day from waking up to bedtime, with a little sun where you are now. */
+@Composable
+private fun DayLine(ink: Color, soft: Color) {
+    val a = LocalEnv.current.answers
+    val wake = parseTime(a[Q.WAKE]) ?: LocalTime.of(7, 0)
+    val sleep = parseTime(a[Q.SLEEP]) ?: LocalTime.of(23, 0)
+    val now = LocalTime.now()
+    val total = Duration.between(wake, sleep).let { if (it.isNegative || it.isZero) it.plusHours(24) else it }.toMinutes().toFloat()
+    val gone = Duration.between(wake, now).let { if (it.isNegative) it.plusHours(24) else it }.toMinutes().toFloat()
+    val f = (gone / total).coerceIn(0f, 1f)
+    val left = (total - gone).toLong()
+    Canvas(Modifier.fillMaxWidth().height(14.dp)) {
+        val y = size.height / 2
+        val r = size.height / 2
+        drawLine(ink.copy(alpha = 0.25f), Offset(r, y), Offset(size.width - r, y), 4.dp.toPx(), StrokeCap.Round)
+        val x = r + (size.width - 2 * r) * f
+        drawLine(ink.copy(alpha = 0.85f), Offset(r, y), Offset(x, y), 4.dp.toPx(), StrokeCap.Round)
+        drawCircle(Color(0xFFF6D58E), r, Offset(x, y))
+    }
+    Spacer(Modifier.height(6.dp))
+    Row {
+        Text(a[Q.WAKE] ?: "07:00", style = MaterialTheme.typography.bodySmall, color = soft)
+        Text(
+            when {
+                f >= 1f || left <= 0 -> "Your day is done"
+                left < 60 -> "$left min left of your day"
+                else -> "${left / 60}h ${left % 60}m left of your day"
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = soft,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.weight(1f),
+        )
+        Text(a[Q.SLEEP] ?: "23:00", style = MaterialTheme.typography.bodySmall, color = soft)
+    }
+}
+
+// ---------- Arranging cards ----------
+
+@Composable
+private fun EditCards(board: Board, onDone: () -> Unit) {
+    val env = LocalEnv.current
+    val c = Stratas.colors
+    val cards = board.cards(env.answers)
+    fun save(list: List<Placed>) = board.saveCards(list)
+
+    StratasCard {
+        Text("Arrange Today", style = MaterialTheme.typography.titleLarge, color = c.text)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "Move cards up or down, make them half or full width, give each a color, or hide them. The main card always stays on top.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = c.subtext,
+        )
+    }
+    if (cards.isEmpty()) Text("No cards below the main card. Add some from the list.", color = c.subtext, modifier = Modifier.padding(horizontal = 6.dp))
+    cards.forEachIndexed { i, p ->
+        EditRow(
+            p,
+            canUp = i > 0,
+            canDown = i < cards.lastIndex,
+            onUp = { save(cards.toMutableList().apply { add(i - 1, removeAt(i)) }) },
+            onDown = { save(cards.toMutableList().apply { add(i + 1, removeAt(i)) }) },
+            onWide = { w -> save(cards.mapIndexed { j, q -> if (j == i) q.copy(wide = w) else q }) },
+            onTint = { save(cards.mapIndexed { j, q -> if (j == i) q.copy(tint = Tint.entries[(q.tint.ordinal + 1) % Tint.entries.size]) else q }) },
+            onHide = { save(cards.filterIndexed { j, _ -> j != i }) },
+        )
+    }
+
+    val hidden = CardKind.entries.filter { k -> k.available(env.answers) && cards.none { it.kind == k } }
+    if (hidden.isNotEmpty()) {
+        Spacer(Modifier.height(6.dp))
+        SectionLabel("Add a card")
+        hidden.forEach { k ->
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.card).clickable { save(cards + Placed(k, false, k.tint)) }.padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(k.icon, null, tint = k.tint.color, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(k.title, style = MaterialTheme.typography.titleSmall, color = c.text)
+                    Text(k.line, style = MaterialTheme.typography.bodySmall, color = c.subtext)
+                }
+                Icon(Icons.Outlined.Add, "Add", tint = c.accent)
+            }
+        }
+    }
+    Text(
+        "Cards for money, health, people and more appear when you pick those parts of life in your answers.",
+        style = MaterialTheme.typography.bodySmall,
+        color = c.subtext,
+        modifier = Modifier.padding(horizontal = 6.dp),
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        AccentButton("Done", onDone)
+        SoftButton("Back to simple", { board[Board.CARDS] = null })
+    }
+}
+
+@Composable
+private fun EditRow(p: Placed, canUp: Boolean, canDown: Boolean, onUp: () -> Unit, onDown: () -> Unit, onWide: (Boolean) -> Unit, onTint: () -> Unit, onHide: () -> Unit) {
+    val c = Stratas.colors
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.card).border(1.dp, c.line, RoundedCornerShape(24.dp)).padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(p.kind.icon, null, tint = p.tint.color, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(10.dp))
+            Text(p.kind.title, style = MaterialTheme.typography.titleSmall, color = c.text, modifier = Modifier.weight(1f))
+            IconButton(onHide) { Icon(Icons.Outlined.Close, "Hide ${p.kind.title}", tint = c.subtext) }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            RoundIcon(Icons.Outlined.ArrowUpward, "Move up", canUp, onUp)
+            RoundIcon(Icons.Outlined.ArrowDownward, "Move down", canDown, onDown)
+            Spacer(Modifier.width(4.dp))
+            Segment("Half", !p.wide) { onWide(false) }
+            Segment("Full", p.wide) { onWide(true) }
+            Spacer(Modifier.weight(1f))
+            Row(
+                Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onTint).padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(18.dp).clip(CircleShape).background(p.tint.color))
+                Spacer(Modifier.width(6.dp))
+                Text(p.tint.label, style = MaterialTheme.typography.bodySmall, color = c.subtext)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RoundIcon(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
+    val c = Stratas.colors
+    Box(
+        Modifier.size(36.dp).clip(CircleShape).background(c.chip).clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, label, tint = if (enabled) c.text else c.subtext.copy(alpha = 0.35f), modifier = Modifier.size(18.dp)) }
+}
+
+@Composable
+private fun Segment(text: String, on: Boolean, onClick: () -> Unit) {
+    val c = Stratas.colors
+    Box(
+        Modifier.clip(RoundedCornerShape(50)).background(if (on) c.accent else c.chip).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp),
+    ) { Text(text, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold), color = if (on) c.onAccent else c.text) }
+}
+
+// ---------- Words ----------
+
+fun today(): String =
+    LocalDate.now().format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault())).uppercase(Locale.getDefault())
+
+fun SkyPhase.label(): String = when (this) {
+    SkyPhase.EarlyMorning -> "EARLY MORNING"
+    SkyPhase.Midday -> "DAYTIME"
+    SkyPhase.Evening -> "EVENING"
+    SkyPhase.Night -> "NIGHT"
+}
+
+fun greeting(): String = when (LocalTime.now().hour) {
+    in 5..11 -> "Good morning"
+    in 12..17 -> "Good afternoon"
+    in 18..22 -> "Good evening"
+    else -> "Hey, it's late"
+}

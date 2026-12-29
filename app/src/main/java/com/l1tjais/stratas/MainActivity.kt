@@ -18,7 +18,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
-import com.l1tjais.stratas.ui.HomeScreen
+import com.l1tjais.stratas.ui.home.MainShell
+import com.l1tjais.stratas.ui.home.ShellActions
+import com.l1tjais.stratas.ui.home.accent
+import com.l1tjais.stratas.data.Board
 import com.l1tjais.stratas.ui.StratasTheme
 import com.l1tjais.stratas.ui.UpdateDialog
 import com.l1tjais.stratas.ui.rememberSkyPhase
@@ -69,7 +72,8 @@ class MainActivity : ComponentActivity() {
                     },
                 )
             }
-            LaunchedEffect(screen) { if (screen != Screen.Setup) AppJournal.onScreen(screen.label) }
+            // The main screen notes its own tabs.
+            LaunchedEffect(screen) { if (screen != Screen.Setup && screen != Screen.Home) AppJournal.onScreen(screen.label) }
             // The sky sits behind the status bar, so its icons follow the sky: dark on a pale sky, light otherwise.
             LaunchedEffect(phase, dark) {
                 val clear = android.graphics.Color.TRANSPARENT
@@ -78,7 +82,8 @@ class MainActivity : ComponentActivity() {
                     navigationBarStyle = if (dark) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear),
                 )
             }
-            StratasTheme(dark) {
+            val board = remember { Board.get(applicationContext) }
+            StratasTheme(dark, board.accent()?.let { if (dark) it.dark else it.light }) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     val state by Updater.state.collectAsStateWithLifecycle()
                     var showNotes by remember { mutableStateOf(showAfterUpdate) }
@@ -100,15 +105,16 @@ class MainActivity : ComponentActivity() {
                                 onFinish = { screen = Screen.Home },
                                 onClose = if (answers.setupDone) ({ screen = Screen.Home }) else null,
                             )
-                            Screen.Home -> HomeScreen(
+                            Screen.Home -> MainShell(
                                 updateState = state,
-                                onCheckForUpdates = { checkForUpdates() },
-                                onUpdate = { available?.let { install(it) } },
-                                onAllowInstalls = { Updater.openInstallPermissionSettings(this@MainActivity) },
-                                onShowWhatsNew = { showNotes = true },
-                                onOpenInsights = { screen = Screen.Insights },
-                                onEditAnswers = { screen = Screen.Setup },
-                                name = answers.name,
+                                actions = ShellActions(
+                                    onCheckForUpdates = { checkForUpdates() },
+                                    onUpdate = { available?.let { install(it) } },
+                                    onAllowInstalls = { Updater.openInstallPermissionSettings(this@MainActivity) },
+                                    onShowWhatsNew = { showNotes = true },
+                                    onEditAnswers = { screen = Screen.Setup },
+                                ),
+                                phase = phase,
                             )
                             Screen.Insights -> InsightsScreen(onBack = { screen = Screen.Home })
                         }

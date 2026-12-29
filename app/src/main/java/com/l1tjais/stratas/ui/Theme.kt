@@ -10,6 +10,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -106,8 +107,13 @@ private val StratasType = Typography().let { base ->
 }
 
 @Composable
-fun StratasTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-    val c = if (dark) Dusk else Daybreak
+fun StratasTheme(dark: Boolean = isSystemInDarkTheme(), accent: Color? = null, content: @Composable () -> Unit) {
+    val base = if (dark) Dusk else Daybreak
+    // A chosen accent color replaces the default one; text on it stays readable.
+    val c = if (accent == null) base else base.copy(
+        accent = accent,
+        onAccent = if (accent.luminance() > 0.45f) Color(0xFF3A2A14) else Color(0xFFFFFFFF),
+    )
     // Material parts (dialogs, progress bars) get the same colors.
     val scheme = if (dark) {
         darkColorScheme(
