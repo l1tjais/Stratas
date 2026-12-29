@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.EventNote
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.WbTwilight
@@ -62,6 +63,7 @@ import com.l1tjais.stratas.ui.SoftButton
 import com.l1tjais.stratas.ui.Stratas
 import com.l1tjais.stratas.ui.StratasCard
 import com.l1tjais.stratas.ui.setup.TimeSlider
+import com.l1tjais.stratas.ui.setup.hasArea
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -138,8 +140,18 @@ fun buildDay(env: Env, board: Board): DayPlan {
             add(DayEntry("habit:$h", mins(board.habitTime(h))?.let(::onLine), h, Icons.Outlined.Repeat, Tint.Coral, h in doneHabits, toggle = { d.toggleHabit(h) }, habit = h))
         }
         nextBirthday(a, today)?.takeIf { it.inDays == 0L }?.let { add(DayEntry("bday", null, "${it.name}'s birthday", Icons.Outlined.Cake, Tint.Rose, d.text("bday_seen") == it.name)) }
-        a[Q.PAYDAY]?.toFloatOrNull()?.toInt()?.takeIf { a[Q.PAY_RHYTHM] == "Once a month" && daysUntilPayday(today, it) == 0L }
-            ?.let { add(DayEntry("pay", null, "Payday", Icons.Outlined.AccountBalanceWallet, Tint.Gold, false)) }
+        val money = env.money
+        if (money != null && a.hasArea(com.l1tjais.stratas.ui.setup.Area.Money)) {
+            val plan = money.plan(a)
+            if (plan.hasPayday && com.l1tjais.stratas.money.period(plan, today).start == today)
+                add(DayEntry("pay", null, "Payday", Icons.Outlined.AccountBalanceWallet, Tint.Gold, false))
+            // Bills show the day before they're due, and on the day.
+            val cur = a[Q.CURRENCY] ?: ""
+            com.l1tjais.stratas.money.upcomingBills(money.bills(), today, 2).forEach { (b, due) ->
+                val label = "${b.name} ${if (due == today) "due today" else "due tomorrow"} · ${com.l1tjais.stratas.money.formatMoney(b.amount, cur, cents = true)}"
+                add(DayEntry("bill:${b.id}:$due", null, label, Icons.Outlined.ReceiptLong, Tint.Coral, false))
+            }
+        }
         add(DayEntry("bed", sleep, "Bed", Icons.Outlined.Bedtime, Tint.Lavender, false))
     }
     return DayPlan(wake, sleep, now, entries)

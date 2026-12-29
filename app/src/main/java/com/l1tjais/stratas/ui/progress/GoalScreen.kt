@@ -279,7 +279,7 @@ private fun SmallIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, lab
 private fun AmountDialog(g: Goal, now: Float, u: Units, onDismiss: () -> Unit, onSave: (Float) -> Unit) {
     val c = Stratas.colors
     val top = remember { maxOf((g.target ?: now) * 1.5f, now * 1.5f, 10f) }
-    val step = if (g.kind == GoalKind.Money) (if (top <= 5000f) 5f else 50f) else 1f
+    val step = if (g.kind == GoalKind.Money) (com.l1tjais.stratas.money.niceStep(top) / 5f).coerceAtLeast(1f) else 1f
     var v by remember { mutableStateOf(now) }
     AlertDialog(
         onDismissRequest = onDismiss,

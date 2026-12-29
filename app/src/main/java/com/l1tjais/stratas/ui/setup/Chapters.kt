@@ -163,30 +163,7 @@ private fun AreasChapter(a: Answers) {
 
 @Composable
 private fun MoneyChapter(a: Answers) {
-    val currencies = listOf("€", "$", "£", "lei", "CHF", "zł", "kr")
-    Question("Which currency?") {
-        OnePill(currencies, a[Q.CURRENCY]?.takeIf { it in currencies }) { a[Q.CURRENCY] = it }
-        Spacer(Modifier.height(10.dp))
-        TextAnswer(a[Q.CURRENCY]?.takeIf { it !in currencies }, { a[Q.CURRENCY] = it.trim() }, "Or type another")
-    }
-    val cur = a[Q.CURRENCY] ?: ""
-    Question("How does money come in?") {
-        OnePill(listOf("Once a month", "Every two weeks", "Every week", "It varies", "No regular pay"), a[Q.PAY_RHYTHM]) { a[Q.PAY_RHYTHM] = it }
-    }
-    if (a[Q.PAY_RHYTHM] == "Once a month") {
-        Question("Which day is payday?") {
-            ValueSlider(a.float(Q.PAYDAY), 15f, 1f..31f, 1f, { "The ${ordinal(it.toInt())}" }, { a.setNumber(Q.PAYDAY, it.toInt()) }, ends = "1st" to "31st")
-        }
-    }
-    // Bigger numbers for currencies where things cost more units.
-    val scale = when (cur) { "lei", "zł" -> 4f; "kr" -> 10f; else -> 1f }
-    fun money(v: Float) = "%,d %s".format(v.toInt(), cur).trim()
-    Question("How much do you want to spend in a month?", "Everything except savings. A rough number is fine.") {
-        ValueSlider(a.float(Q.MONTHLY_BUDGET), 1500f * scale, 0f..6000f * scale, 50f * scale, ::money, { a.setNumber(Q.MONTHLY_BUDGET, it.toInt()) })
-    }
-    Question("And put aside each month?") {
-        ValueSlider(a.float(Q.SAVE_GOAL), 200f * scale, 0f..3000f * scale, 25f * scale, ::money, { a.setNumber(Q.SAVE_GOAL, it.toInt()) })
-    }
+    com.l1tjais.stratas.ui.money.PlanQuestions(a)
     Question("How do you feel about money right now?") {
         RatingSlider(a, "money")
     }
@@ -634,4 +611,4 @@ fun RatingSlider(a: Answers, part: String) {
     )
 }
 
-private fun ordinal(n: Int) = "$n" + if (n in 11..13) "th" else when (n % 10) { 1 -> "st"; 2 -> "nd"; 3 -> "rd"; else -> "th" }
+fun ordinal(n: Int) = "$n" + if (n in 11..13) "th" else when (n % 10) { 1 -> "st"; 2 -> "nd"; 3 -> "rd"; else -> "th" }

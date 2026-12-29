@@ -132,8 +132,8 @@ fun GoalEditor(answers: Answers, start: Goal?, isNew: Boolean, stepIdeas: List<S
                     }
                 }
                 GoalKind.Money -> {
-                    val top = remember { max(5000f, (to ?: 0f) * 2f) }
-                    val step = if (top <= 5000f) 25f else if (top <= 20000f) 100f else 500f
+                    // Scaled to the currency, so 5.000 lei or 50.000 kr fit as well as 1.000 €.
+                    val (top, step) = remember { com.l1tjais.stratas.ui.money.moneyRange(u.currency, 5000f, maxOf((to ?: 0f) * 2f, (from ?: 0f) * 2f, (answers.float(Q.SAVE_GOAL) ?: 0f) * 24f)) }
                     Question("Already put aside", "Leave it at zero to start fresh.") {
                         ValueSlider(from ?: 0f, 0f, 0f..top, step, { money(it, u.currency) }, { from = it })
                     }

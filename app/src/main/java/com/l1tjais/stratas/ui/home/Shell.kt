@@ -45,6 +45,7 @@ import androidx.compose.material.icons.outlined.MonitorWeight
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.material.icons.outlined.Savings
 import androidx.compose.material.icons.outlined.SelfImprovement
 import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material.icons.outlined.WbSunny
@@ -141,10 +142,20 @@ fun MainShell(updateState: UpdateState, actions: ShellActions, phase: SkyPhase =
     var editing by rememberSaveable { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
     var dayOpen by rememberSaveable { mutableStateOf(false) }
+    var moneyOpen by rememberSaveable { mutableStateOf(false) }
+    var moneySheet by remember { mutableStateOf<com.l1tjais.stratas.ui.money.MoneySheet?>(null) }
+    // A payday moved in the middle of a month: the money from the last real payday still counts until the new one.
+    val money = remember { com.l1tjais.stratas.data.Money.get(context) }
+    androidx.compose.runtime.LaunchedEffect(answers[Q.PAY_RHYTHM], answers[Q.PAYDAY], answers[Q.PAY_ANCHOR]) {
+        // Waits until a slider settles, so only the final payday counts as the change.
+        kotlinx.coroutines.delay(2500)
+        money.noticePlanChange(answers, days.today())
+    }
     androidx.compose.runtime.LaunchedEffect(tab) { AppJournal.onScreen(tab.label) }
-    BackHandler(enabled = tab != Tab.Today || editing || dayOpen) {
+    BackHandler(enabled = tab != Tab.Today || editing || dayOpen || moneyOpen) {
         when {
             dayOpen -> dayOpen = false
+            moneyOpen -> moneyOpen = false
             editing -> editing = false
             else -> tabName = Tab.Today.name
         }
@@ -160,11 +171,15 @@ fun MainShell(updateState: UpdateState, actions: ShellActions, phase: SkyPhase =
         onEditAnswers = actions.onEditAnswers,
         onAllowUsage = { UsageInsights.openAccessSettings(context) },
         openTab = { t ->
-            // "Your day" opens even when it isn't one of your tabs.
-            if (t == Tab.Day && Tab.Day !in tabs) dayOpen = true else tabName = t.name
+            // "Your day" and Money open even when they aren't one of your tabs.
+            if (t == Tab.Day && Tab.Day !in tabs) dayOpen = true
+            else if (t == Tab.Money && Tab.Money !in tabs) moneyOpen = true
+            else tabName = t.name
         },
         close = { (context as? Activity)?.moveTaskToBack(true) },
         minute = minute,
+        openMoney = { moneySheet = it },
+        money = money,
     )
     // Pages run all the way down behind the bar (it has rounded corners and a raised plus),
     // and leave room at their end so the last card can scroll clear of it.
@@ -172,7 +187,7 @@ fun MainShell(updateState: UpdateState, actions: ShellActions, phase: SkyPhase =
     CompositionLocalProvider(LocalEnv provides env, LocalBarSpace provides barSpace) {
         Box(Modifier.fillMaxSize().background(Stratas.colors.background)) {
             Box(Modifier.fillMaxSize()) {
-                val shown = if (dayOpen && tab != Tab.Day) Tab.Day else tab
+                val shown = if (dayOpen && tab != Tab.Day) Tab.Day else if (moneyOpen && tab != Tab.Money) Tab.Money else tab
                 AnimatedContent(shown, transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(180)) }, label = "tab") { t ->
                     when (t) {
                         Tab.Today -> TodayScreen(board, phase, editing) { editing = it }
@@ -180,15 +195,17 @@ fun MainShell(updateState: UpdateState, actions: ShellActions, phase: SkyPhase =
                         Tab.Life -> LifePage(board, phase)
                         Tab.Progress -> com.l1tjais.stratas.ui.progress.ProgressTab(board, phase) { WeekCard() }
                         Tab.You -> YouPage(board, phase, updateState, actions) { editing = true; tabName = Tab.Today.name }
+                        Tab.Money -> com.l1tjais.stratas.ui.money.MoneyPage(board, phase)
                         else -> AreaPage(t, board, phase)
                     }
                 }
             }
             Box(Modifier.align(Alignment.BottomCenter)) {
-                BottomBar(tabs, tab, onTab = { tabName = it.name; dayOpen = false; if (it != Tab.Today) editing = false }, onPlus = { adding = true })
+                BottomBar(tabs, tab, onTab = { tabName = it.name; dayOpen = false; moneyOpen = false; if (it != Tab.Today) editing = false }, onPlus = { adding = true })
             }
         }
-        if (adding) QuickAdd { adding = false }
+        if (adding) QuickAdd({ adding = false }) { adding = false; moneySheet = it }
+        moneySheet?.let { com.l1tjais.stratas.ui.money.MoneySheets(it) { s -> moneySheet = s } }
     }
 }
 
@@ -322,7 +339,7 @@ private fun TabItem(tab: Tab, selected: Boolean, modifier: Modifier, onClick: ()
 /** Quick things to log without hunting for them. Only what fits the parts of life you picked. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun QuickAdd(onClose: () -> Unit) {
+private fun QuickAdd(onClose: () -> Unit, onMoney: (com.l1tjais.stratas.ui.money.MoneySheet) -> Unit) {
     val env = LocalEnv.current
     val c = Stratas.colors
     val context = LocalContext.current
@@ -332,6 +349,12 @@ private fun QuickAdd(onClose: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.background) {
         Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Quick add", style = MaterialTheme.typography.headlineSmall, color = c.text)
+            if (a.hasArea(Area.Money)) {
+                val safe = com.l1tjais.stratas.ui.money.rememberSafe().second
+                val cur = a[Q.CURRENCY] ?: ""
+                QuickRow(Icons.Outlined.AccountBalanceWallet, Tint.Gold, "I spent money", safe?.let { "${com.l1tjais.stratas.money.formatMoney(it.leftToday.coerceAtLeast(0.0), cur)} safe to spend today" } ?: "A few seconds: amount and what for") { onMoney(com.l1tjais.stratas.ui.money.MoneySheet.Spend) }
+                QuickRow(Icons.Outlined.Savings, Tint.Sage, "Money came in", "Sold something, a gift: spend it, save it, or both") { onMoney(com.l1tjais.stratas.ui.money.MoneySheet.In) }
+            }
             QuickRow(Icons.Outlined.Flag, Tint.Lavender, "My one thing today", d.text(Days.ONE) ?: "The one thing that matters") { dialog = "one" }
             if (a.hasArea(Area.Plans) && d.plans().size < 3) QuickRow(Icons.Outlined.EventNote, Tint.Lavender, "A plan for today", "${d.plans().size} of 3 so far, with a time if you like") { dialog = "plan" }
             if (a.hasArea(Area.Health)) {

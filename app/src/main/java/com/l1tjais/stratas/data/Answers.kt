@@ -96,6 +96,10 @@ object Q {
     // Money
     const val PAY_RHYTHM = "pay_rhythm"
     const val PAYDAY = "payday"
+    /** What comes in each payday. */
+    const val INCOME = "income"
+    /** For weekly and two-weekly pay: one real payday to count from. */
+    const val PAY_ANCHOR = "pay_anchor"
     const val MONTHLY_BUDGET = "monthly_budget"
     const val SAVE_GOAL = "monthly_saving"
     const val MONEY_WISHES = "money_wishes"

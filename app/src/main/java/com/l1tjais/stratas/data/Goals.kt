@@ -10,7 +10,7 @@ import java.util.UUID
 enum class GoalKind(val label: String, val line: String) {
     Weight("Weight", "Fills in from the weights you log"),
     Screen("Phone time", "Fills in by itself from your phone use"),
-    Money("Saving money", "You update how much you've put aside"),
+    Money("Saving money", "Fills in from Money as you put aside, or set it yourself"),
     Habit("A habit", "Counts the days you tick it off"),
     Number("A number", "Books, km, sessions: anything you can count"),
     Steps("Just steps", "Done when the steps are done"),

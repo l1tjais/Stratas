@@ -59,6 +59,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.l1tjais.stratas.data.Answers
 import com.l1tjais.stratas.data.Days
 import com.l1tjais.stratas.data.Q
@@ -91,6 +92,9 @@ class Env(
     val close: () -> Unit,
     /** Changes every minute, so screens that show "now" redraw. */
     val minute: Int = 0,
+    /** Opens a money sheet, like "I spent", from anywhere. */
+    val openMoney: (com.l1tjais.stratas.ui.money.MoneySheet) -> Unit = {},
+    val money: com.l1tjais.stratas.data.Money? = null,
 )
 
 val LocalEnv = compositionLocalOf<Env> { error("No Env") }
@@ -139,6 +143,7 @@ fun ColumnScope.CardBody(kind: CardKind, wide: Boolean) {
 /** Where a tap on the whole card goes, if anywhere. */
 fun CardKind.tapTarget(): Tab? = when (this) {
     CardKind.Learning, CardKind.ScreenTime, CardKind.Goals -> Tab.Progress
+    CardKind.Money -> Tab.Money
     else -> null
 }
 
@@ -431,30 +436,42 @@ private fun ColumnScope.MoneyBody(wide: Boolean) {
     val env = LocalEnv.current
     val a = env.answers
     val cur = a[Q.CURRENCY] ?: ""
-    val payday = a[Q.PAYDAY]?.toFloatOrNull()?.toInt()?.takeIf { a[Q.PAY_RHYTHM] == "Once a month" && it in 1..31 }
-    val budget = a[Q.MONTHLY_BUDGET]?.toFloatOrNull()
-    if (payday == null && budget == null) return Empty("Add your payday and monthly budget, and Stratas counts down for you.", "Add them", env.onEditAnswers)
-    val today = LocalDate.now()
-    if (payday != null) {
-        val days = daysUntilPayday(today, payday)
-        val tint = LocalTint.current
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            // The ring fills up as payday gets closer.
-            Ring(1f - days / 30f, tint, 52.dp, 6.dp) {
-                if (days == 0L) Icon(Icons.Outlined.Celebration, null, tint = tint, modifier = Modifier.size(22.dp))
-                else Text("$days", style = MaterialTheme.typography.titleMedium, color = Stratas.colors.text)
-            }
-            Spacer(Modifier.width(12.dp))
-            Small(if (days == 0L) "Payday!" else if (days == 1L) "day to payday" else "days to payday", 3)
+    val (money, safe) = com.l1tjais.stratas.ui.money.rememberSafe()
+    if (safe == null) return Empty("Add your pay and payday, and Stratas shows what's safe to spend each day.", "Set up money") { env.openTab(Tab.Money) }
+    val tint = LocalTint.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        // The ring is what's left of the money for spending until payday.
+        Ring(if (safe.pot > 0) (safe.leftInPeriod / safe.pot).toFloat() else 0f, tint, if (wide) 60.dp else 52.dp, 6.dp) {
+            Text("${safe.daysLeft}", style = MaterialTheme.typography.titleMedium, color = Stratas.colors.text)
+        }
+        Spacer(Modifier.width(12.dp))
+        // Big amounts shrink a little rather than get cut off in a half card.
+        androidx.compose.foundation.text.BasicText(
+            com.l1tjais.stratas.money.formatMoney(safe.leftToday.coerceAtLeast(0.0), cur),
+            style = MaterialTheme.typography.titleLarge.copy(color = Stratas.colors.text),
+            maxLines = 1,
+            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = MaterialTheme.typography.titleLarge.fontSize),
+            modifier = Modifier.weight(1f),
+        )
+    }
+    Spacer(Modifier.height(8.dp))
+    Small(
+        "Safe to spend today. " + when {
+            safe.period.payday && safe.daysLeft == 1 -> "Payday tomorrow."
+            safe.period.payday -> "${safe.daysLeft} days to payday."
+            else -> "${safe.daysLeft} days left this month."
+        },
+        3,
+    )
+    if (wide) {
+        val today = env.days.today()
+        com.l1tjais.stratas.money.upcomingBills(money.bills(), today, 3).firstOrNull()?.let { (b, due) ->
+            Small("${b.name}: ${com.l1tjais.stratas.ui.money.dueText(due, today).substringBefore(" ·").lowercase().replaceFirstChar { it.uppercase() }}", 1)
         }
     }
-    if (budget != null) {
-        if (payday != null) Spacer(Modifier.height(8.dp))
-        val perDay = budget / today.lengthOfMonth()
-        if (payday == null) Big(money(perDay, cur)) else Text(money(perDay, cur) + " a day", style = MaterialTheme.typography.titleMedium, color = Stratas.colors.text)
-        Small(if (payday == null) "a day to spend, from your budget" else "from your ${money(budget, cur)} budget", 2)
-    }
-    if (wide) a[Q.SAVE_GOAL]?.toFloatOrNull()?.let { Spacer(Modifier.height(6.dp)); Small("Putting aside ${money(it, cur)} a month") }
+    Spacer(Modifier.height(10.dp))
+    Spacer(Modifier.weight(1f))
+    MiniPill("I spent", { env.openMoney(com.l1tjais.stratas.ui.money.MoneySheet.Spend) })
 }
 
 fun daysUntilPayday(today: LocalDate, payday: Int): Long {
@@ -464,14 +481,8 @@ fun daysUntilPayday(today: LocalDate, payday: Int): Long {
     return ChronoUnit.DAYS.between(today, next)
 }
 
-fun money(v: Float, cur: String): String {
-    val n = if (v >= 100) "%,.0f".format(Locale.US, v) else "%.0f".format(Locale.US, v)
-    return when {
-        cur.isEmpty() -> n
-        cur in listOf("$", "£") -> "$cur$n"
-        else -> "$n $cur"
-    }
-}
+/** An amount written the currency's way, like 1.200 lei or $1,200. */
+fun money(v: Float, cur: String): String = com.l1tjais.stratas.money.formatMoney(v.toDouble(), cur)
 
 data class Birthday(val name: String, val inDays: Long, val turns: Int?)
 
