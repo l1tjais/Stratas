@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Galaxy Flip cover screen ("FlexWindow") version. Samsung shows widgets marked "keyguard" there. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/w_cover_desc"
+    android:initialLayout="@layout/widget_now"
+    android:minWidth="352dp"
+    android:minHeight="339dp"
+    android:previewLayout="@layout/widget_preview"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="keyguard" />

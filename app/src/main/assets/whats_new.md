@@ -1,8 +1,13 @@
-# Tabs your way
-- Pick as many tabs as you like on the You tab, and put them in any order with the arrows.
-- Today and You always stay, but you can move them too.
-- When the tabs don't all fit, swipe the bar sideways. Half a tab peeks out at the edge so you know there's more, and the plus button waits at the end of the bar.
-- The tab you're on always slides into view.
+# Widgets
+- New "Your one thing" widget for your home screen. It shows the one thing that matters today over a small sunrise sky that changes with the time of day, in dark or light to match Stratas.
+- Tick your one thing off right from the widget, or tap Undo. Pick or change it in a small window, without opening the whole app.
+- If you track health or habits, the widget also has one-tap buttons to add a glass of water and tick off your next habit.
+- Make it any size: one row shows just a tick circle and your one thing, bigger sizes add the buttons.
+- After your bedtime the widget turns to night and just says good night.
 
-# Today
-- The "Close Stratas" button is gone.
+# Galaxy Flip cover screen
+- The same widget works on the Flip's small outside screen, so you can see and tick off your one thing without opening the phone.
+
+# How to add them
+- Home screen: touch and hold an empty spot, tap Widgets, find Stratas, and drag "Your one thing" where you want it.
+- Flip cover screen: open Settings, Cover screen, Widgets, and turn on "Stratas: your one thing".
