@@ -1,0 +1,73 @@
+# Builds a signed Stratas APK and publishes it as a GitHub release on every change to the app.
+# Phones running Stratas find the new release and update themselves.
+name: Publish
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "*.gradle.kts"
+      - "gradle.properties"
+      - ".github/workflows/publish.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # the build number is the number of commits
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Install Android platform
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;37.0.0" > /dev/null
+
+      - name: Work out the version
+        id: version
+        run: |
+          BUILD_NUMBER=$(git rev-list --count HEAD)
+          APP_VERSION=$(grep '^appVersion=' gradle.properties | cut -d= -f2)
+          echo "build=$BUILD_NUMBER" >> "$GITHUB_OUTPUT"
+          echo "name=$APP_VERSION.$BUILD_NUMBER" >> "$GITHUB_OUTPUT"
+
+      - name: Build signed APK
+        env:
+          BUILD_NUMBER: ${{ steps.version.outputs.build }}
+          KEYSTORE_BASE64: ${{ secrets.STRATAS_KEYSTORE }}
+          KEYSTORE_PASSWORD: ${{ secrets.STRATAS_KEY_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.STRATAS_KEY_PASSWORD }}
+          KEY_ALIAS: stratas
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::The signing secrets STRATAS_KEYSTORE and STRATAS_KEY_PASSWORD are missing"; exit 1
+          fi
+          export KEYSTORE_FILE="$RUNNER_TEMP/stratas-release.jks"
+          echo "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_FILE"
+          ./gradlew --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "Stratas-${{ steps.version.outputs.name }}.apk"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v${{ steps.version.outputs.name }}" \
+            "Stratas-${{ steps.version.outputs.name }}.apk" \
+            --title "Stratas ${{ steps.version.outputs.name }}" \
+            --notes-file app/src/main/assets/whats_new.md \
+            --target "$GITHUB_SHA" --latest
