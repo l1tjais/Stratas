@@ -127,15 +127,16 @@ object UsageInsights {
         val home = homeApps(context)
         val answers = Answers.get(context)
 
+        // Phone time itself comes from ScreenTime, the same count used everywhere in Stratas.
+        val reading = ScreenTime.read(context, from, now)
+        val screenOn = reading.onScreen.map { it.start to it.end }
         val sessions = mutableListOf<Session>()
-        val screenOn = mutableListOf<Pair<Long, Long>>()
         val unlocks = mutableListOf<Long>()
         val firstAfter = mutableMapOf<String, Int>()
 
         var current: String? = null
         var currentStart = 0L
         var pausedAt: Long? = null
-        var screenSince: Long? = null
         var waitingAfterUnlock: Long? = null
         var firstEvent: Long? = null
 
@@ -166,15 +167,11 @@ object UsageInsights {
                             waitingAfterUnlock = null
                         }
                     }
-                    if (screenSince == null) screenSince = t
                 }
                 UsageEvents.Event.ACTIVITY_PAUSED, UsageEvents.Event.ACTIVITY_STOPPED ->
                     if (e.packageName == current && pausedAt == null) pausedAt = t
-                UsageEvents.Event.SCREEN_INTERACTIVE -> if (screenSince == null) screenSince = t
                 UsageEvents.Event.SCREEN_NON_INTERACTIVE -> {
                     close(t, Ending.LockedPhone, null)
-                    screenSince?.let { if (t > it) screenOn += it to t }
-                    screenSince = null
                     waitingAfterUnlock = null
                 }
                 UsageEvents.Event.KEYGUARD_HIDDEN -> { unlocks += t; waitingAfterUnlock = t }
@@ -182,7 +179,6 @@ object UsageInsights {
         }
         // Whatever is still open runs until now.
         current?.let { sessions += Session(it, currentStart, pausedAt ?: now, Ending.LockedPhone, null) }
-        screenSince?.let { screenOn += it to now }
 
         val start = firstEvent ?: return null
         val coveredDays = (ChronoUnit.DAYS.between(Instant.ofEpochMilli(start).atZone(zone).toLocalDate(), LocalDate.now(zone)) + 1)
@@ -210,7 +206,7 @@ object UsageInsights {
             }
         }
         val perDayDis = HashMap<LocalDate, Long>()
-        sessions.filter { isDis(it.pkg) }.forEach { s ->
+        reading.byApp.filterKeys { isDis(it) }.values.flatten().forEach { s ->
             splitByHour(s.start, s.end, zone) { a, b ->
                 perDayDis.merge(Instant.ofEpochMilli(a).atZone(zone).toLocalDate(), b - a, Long::plus)
             }
@@ -220,14 +216,15 @@ object UsageInsights {
             DayTotal(d, perDayScreen[d] ?: 0, perDayDis[d] ?: 0, perDayUnlocks[d] ?: 0)
         }
 
-        val apps = sessions.groupBy { it.pkg }.map { (pkg, list) ->
-            val total = list.sumOf { it.length }
+        val opens = sessions.groupingBy { it.pkg }.eachCount()
+        val apps = reading.perApp().map { (pkg, total) ->
+            val n = (opens[pkg] ?: reading.byApp[pkg]?.size ?: 1).coerceAtLeast(1)
             AppUse(
                 pkg = pkg,
                 label = label(context, pkg),
                 millisPerDay = (total / dayWeight).toLong(),
-                opensPerDay = list.size / dayWeight,
-                averageSession = total / list.size,
+                opensPerDay = n / dayWeight,
+                averageSession = total / n,
                 distracting = isDis(pkg),
             )
         }.filter { it.millisPerDay > 30_000 }.sortedByDescending { it.millisPerDay }
@@ -252,13 +249,14 @@ object UsageInsights {
             firstAfterUnlock = firstAfter.entries.sortedByDescending { it.value }.take(3).map { label(context, it.key) to it.value },
             endings = endings,
             endedInto = endedInto,
-            distractingPerDay = (disSessions.sumOf { it.length } / dayWeight).toLong(),
+            distractingPerDay = (reading.perApp().filterKeys { isDis(it) }.values.sum() / dayWeight).toLong(),
             afterBedtimePerDay = (afterBed / dayWeight).toLong(),
             longest = longest,
             longestLabel = longest?.let { label(context, it.pkg) },
         )
         // Keep a short summary of each finished day, so progress can be shown long after Android forgets.
-        History.save(context, perDay.dropLast(1))
+        // Today isn't finished, and the oldest day may be only partly remembered by Android.
+        History.save(context, perDay.dropLast(1).let { if (coveredDays < days) it.drop(1) else it })
         return insights
     }
 

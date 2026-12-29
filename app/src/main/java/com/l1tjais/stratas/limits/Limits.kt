@@ -1,5 +1,6 @@
 package com.l1tjais.stratas.limits
 
+import com.l1tjais.stratas.learn.ScreenTime
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.ComponentName
@@ -172,41 +173,17 @@ class Limits private constructor(context: Context) {
          */
         fun usedToday(context: Context, pkg: String): Long = usedTodayAll(context)[pkg] ?: 0L
 
-        /** Time in all apps today, leaving out the home screen and Stratas itself. */
-        fun appTimeToday(context: Context, all: Map<String, Long> = usedTodayAll(context)): Long {
-            val home = context.packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_ALL)
-                .map { it.activityInfo.packageName }.toSet()
-            return all.filterKeys { it != context.packageName && it != "com.android.systemui" && it !in home }.values.sum()
-        }
+        /**
+         * Phone time today: the same number as the Today screen and Samsung's Digital Wellbeing.
+         * [all] is kept for older callers and isn't needed.
+         */
+        @Suppress("UNUSED_PARAMETER")
+        fun appTimeToday(context: Context, all: Map<String, Long>? = null): Long = ScreenTime.today(context)
 
+        /** Time in each app today, counted the same way as everywhere else in Stratas. */
         fun usedTodayAll(context: Context): Map<String, Long> {
-            val usm = context.getSystemService(UsageStatsManager::class.java) ?: return emptyMap()
             val from = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-            val now = System.currentTimeMillis()
-            val events = runCatching { usm.queryEvents(from, now) }.getOrNull() ?: return emptyMap()
-            val total = HashMap<String, Long>()
-            val openSince = HashMap<String, Long>()
-            val seen = HashSet<String>()
-            val e = UsageEvents.Event()
-            while (events.hasNextEvent()) {
-                events.getNextEvent(e)
-                val pkg = e.packageName ?: continue
-                when (e.eventType) {
-                    UsageEvents.Event.ACTIVITY_RESUMED -> { if (pkg !in openSince) openSince[pkg] = e.timeStamp; seen += pkg }
-                    UsageEvents.Event.ACTIVITY_PAUSED, UsageEvents.Event.ACTIVITY_STOPPED -> {
-                        // Open since before midnight: count from midnight.
-                        val start = openSince.remove(pkg) ?: if (pkg !in seen && e.eventType == UsageEvents.Event.ACTIVITY_PAUSED) from else null
-                        if (start != null) total.merge(pkg, e.timeStamp - start, Long::plus)
-                        seen += pkg
-                    }
-                    UsageEvents.Event.SCREEN_NON_INTERACTIVE -> {
-                        openSince.forEach { (p, s) -> total.merge(p, e.timeStamp - s, Long::plus) }
-                        openSince.clear()
-                    }
-                }
-            }
-            openSince.forEach { (p, s) -> total.merge(p, now - s, Long::plus) }
-            return total
+            return ScreenTime.read(context, from).perApp()
         }
     }
 }
