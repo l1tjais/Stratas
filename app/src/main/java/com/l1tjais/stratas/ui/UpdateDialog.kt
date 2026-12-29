@@ -7,15 +7,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.l1tjais.stratas.update.Release
 
@@ -24,21 +22,23 @@ import com.l1tjais.stratas.update.Release
 fun UpdateDialog(release: Release, onUpdate: () -> Unit, onLater: () -> Unit) {
     AlertDialog(
         onDismissRequest = onLater,
-        icon = { Icon(Icons.Outlined.SystemUpdate, null) },
-        title = { Text("A new version is ready") },
+        icon = { Icon(Icons.Outlined.SystemUpdate, null, tint = Stratas.colors.rose) },
+        title = { Text("A new version is ready", style = MaterialTheme.typography.titleLarge, color = Stratas.colors.text) },
+        containerColor = Stratas.colors.card,
+        shape = RoundedCornerShape(28.dp),
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
                     "Stratas ${release.versionName}",
                     style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = Stratas.colors.subtext,
                 )
                 Spacer(Modifier.height(8.dp))
                 NotesText(release.notes)
             }
         },
-        confirmButton = { Button(onClick = onUpdate) { Text("Update now") } },
-        dismissButton = { TextButton(onClick = onLater) { Text("Later") } },
+        confirmButton = { AccentButton("Update now", onUpdate) },
+        dismissButton = { SoftButton("Later", onLater) },
     )
 }
 
@@ -49,15 +49,11 @@ fun NotesText(notes: String) {
         when {
             line.startsWith("#") -> {
                 Spacer(Modifier.height(8.dp))
-                Text(
-                    line.trimStart('#', ' '),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
+                Text(line.trimStart('#', ' '), style = MaterialTheme.typography.titleSmall, color = Stratas.colors.text)
             }
             line.startsWith("-") || line.startsWith("*") ->
-                Text("•  " + line.drop(1).trim(), style = MaterialTheme.typography.bodyMedium)
-            else -> Text(line, style = MaterialTheme.typography.bodyMedium)
+                Text("•  " + line.drop(1).trim(), style = MaterialTheme.typography.bodyMedium, color = Stratas.colors.subtext)
+            else -> Text(line, style = MaterialTheme.typography.bodyMedium, color = Stratas.colors.subtext)
         }
         Spacer(Modifier.height(4.dp))
     }

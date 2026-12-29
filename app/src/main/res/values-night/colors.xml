@@ -1,0 +1,4 @@
+<resources>
+    <!-- Dusk (dark) background. -->
+    <color name="bg">#35303F</color>
+</resources>

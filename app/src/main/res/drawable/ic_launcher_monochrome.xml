@@ -1,0 +1,9 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- For themed icons: the half sun resting on the horizon line. -->
+    <group android:translateX="18" android:translateY="18" android:scaleX="0.72" android:scaleY="0.72">
+        <path android:fillColor="#FFFFFFFF" android:pathData="M26,66 A24,24 0 1,1 74,66 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M14,72 H86 A4,4 0 0,1 86,80 H14 A4,4 0 0,1 14,72 Z" />
+    </group>
+</vector>

@@ -4,7 +4,10 @@ import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -18,6 +21,7 @@ import androidx.lifecycle.lifecycleScope
 import com.l1tjais.stratas.ui.HomeScreen
 import com.l1tjais.stratas.ui.StratasTheme
 import com.l1tjais.stratas.ui.UpdateDialog
+import com.l1tjais.stratas.ui.rememberSkyPhase
 import com.l1tjais.stratas.ui.WhatsNewDialog
 import com.l1tjais.stratas.update.Release
 import com.l1tjais.stratas.update.UpdateState
@@ -33,7 +37,17 @@ class MainActivity : ComponentActivity() {
         val showAfterUpdate = shouldShowWhatsNew()
 
         setContent {
-            StratasTheme {
+            val dark = isSystemInDarkTheme()
+            val phase = rememberSkyPhase()
+            // The sky sits behind the status bar, so its icons follow the sky: dark on a pale sky, light otherwise.
+            LaunchedEffect(phase, dark) {
+                val clear = android.graphics.Color.TRANSPARENT
+                enableEdgeToEdge(
+                    statusBarStyle = if (phase.isBright) SystemBarStyle.light(clear, clear) else SystemBarStyle.dark(clear),
+                    navigationBarStyle = if (dark) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear),
+                )
+            }
+            StratasTheme(dark) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     val state by Updater.state.collectAsStateWithLifecycle()
                     var showNotes by remember { mutableStateOf(showAfterUpdate) }

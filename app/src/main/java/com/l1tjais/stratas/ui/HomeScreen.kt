@@ -7,6 +7,21 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material.icons.outlined.WbTwilight
+import androidx.compose.ui.graphics.Color
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,7 +30,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -24,10 +38,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.SystemUpdate
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -54,129 +65,133 @@ fun HomeScreen(
     onUpdate: () -> Unit,
     onAllowInstalls: () -> Unit,
     onShowWhatsNew: () -> Unit,
+    phase: SkyPhase = rememberSkyPhase(),
 ) {
+    val c = Stratas.colors
+    val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     var visible by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { visible = true }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .safeDrawingPadding()
+            .background(c.background)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 32.dp),
+            .windowInsetsPadding(WindowInsets.navigationBars),
     ) {
-        AnimatedVisibility(
-            visible = visible,
-            enter = fadeIn(tween(700)) + slideInVertically(tween(700)) { it / 4 },
-        ) {
-            Column {
+        Box {
+            // The sky fills the top of the screen and changes with the time of day.
+            SkyScene(phase, c.background, Modifier.fillMaxWidth().height(300.dp + topInset))
+            Column(
+                Modifier
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                    .padding(horizontal = 18.dp)
+                    .padding(top = 20.dp),
+            ) {
+                val onSky = if (phase.isBright) Color(0xFF33292B) else Color(0xFFFFF7F0)
+                val onSkySoft = if (phase.isBright) Color(0xFF5C4A45) else Color(0xFFF3E4DC)
                 Text(
-                    greeting(),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    "${today()} · ${phase.label()}",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = onSkySoft,
                 )
                 Spacer(Modifier.height(4.dp))
-                Text(
-                    "Stratas",
-                    style = MaterialTheme.typography.displaySmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Spacer(Modifier.height(24.dp))
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                    modifier = Modifier.fillMaxWidth(),
+                Text(greeting(), style = MaterialTheme.typography.headlineMedium, color = onSky)
+                Spacer(Modifier.height(150.dp))
+
+                AnimatedVisibility(
+                    visible = visible,
+                    enter = fadeIn(tween(700)) + slideInVertically(tween(700)) { it / 6 },
                 ) {
-                    Column(Modifier.padding(20.dp)) {
-                        Text("Your life, in one place.", style = MaterialTheme.typography.titleLarge)
+                    StratasCard {
+                        SectionLabel("Welcome", Icons.Outlined.WbTwilight)
+                        Spacer(Modifier.height(10.dp))
+                        Text("Your life, in one place.", style = MaterialTheme.typography.headlineSmall, color = c.text)
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            "This is the very first version. We're building it step by step: " +
-                                "first open, then your dashboard, then money, health, plans, people and progress. " +
-                                "The goal is simple: less time on screens, more time living.",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            "Stratas is being built step by step: first open, then your day, then money, health, " +
+                                "plans, people and progress. Less time on screens, more time living.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = c.subtext,
                         )
+                        Spacer(Modifier.height(16.dp))
+                        AccentButton("What's new", onShowWhatsNew)
                     }
                 }
             }
         }
 
-        Spacer(Modifier.weight(1f))
-        Spacer(Modifier.height(32.dp))
-
-        UpdateCard(updateState, onCheckForUpdates, onUpdate, onAllowInstalls)
-
-        Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.padding(horizontal = 18.dp)) {
+            Spacer(Modifier.height(16.dp))
+            UpdateCard(updateState, onCheckForUpdates, onUpdate, onAllowInstalls)
+            Spacer(Modifier.height(14.dp))
             Text(
                 "Version ${BuildConfig.VERSION_NAME}",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = c.subtext,
+                modifier = Modifier.padding(start = 6.dp),
             )
-            Spacer(Modifier.width(8.dp))
-            TextButton(onClick = onShowWhatsNew) { Text("What's new") }
+            Spacer(Modifier.height(24.dp))
         }
     }
 }
 
 @Composable
 private fun UpdateCard(state: UpdateState, onCheck: () -> Unit, onUpdate: () -> Unit, onAllow: () -> Unit) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
+    val c = Stratas.colors
+    StratasCard(Modifier.padding(0.dp)) {
         AnimatedContent(
             targetState = state,
             contentKey = { it::class },
             transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(tween(300)) },
             label = "update",
         ) { s ->
-            Column(Modifier.padding(16.dp)) {
+            Column {
                 when (s) {
                     UpdateState.Idle, UpdateState.UpToDate -> StatusRow(
-                        icon = { Icon(Icons.Outlined.CheckCircle, null, tint = MaterialTheme.colorScheme.primary) },
+                        icon = { Icon(Icons.Outlined.CheckCircle, null, tint = c.accent) },
                         title = if (s == UpdateState.UpToDate) "You're on the newest version" else "Looking for updates",
-                        action = { TextButton(onClick = onCheck) { Text("Check now") } },
+                        action = { TextButton(onClick = onCheck) { Text("Check now", color = c.accent, style = MaterialTheme.typography.labelLarge) } },
                     )
                     UpdateState.Checking -> StatusRow(
-                        icon = { CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) },
+                        icon = { CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = c.accent, trackColor = c.chip) },
                         title = "Looking for a new version…",
                     )
                     is UpdateState.Available -> StatusRow(
-                        icon = { Icon(Icons.Outlined.SystemUpdate, null, tint = MaterialTheme.colorScheme.secondary) },
+                        icon = { Icon(Icons.Outlined.SystemUpdate, null, tint = c.rose) },
                         title = "Version ${s.release.versionName} is ready",
-                        action = { FilledTonalButton(onClick = onUpdate) { Text("Update") } },
+                        action = { AccentButton("Update", onUpdate) },
                     )
                     is UpdateState.Downloading -> {
                         StatusRow(
-                            icon = { Icon(Icons.Outlined.SystemUpdate, null, tint = MaterialTheme.colorScheme.secondary) },
+                            icon = { Icon(Icons.Outlined.SystemUpdate, null, tint = c.rose) },
                             title = "Getting version ${s.release.versionName}…",
                         )
                         Spacer(Modifier.height(12.dp))
-                        LinearProgressIndicator(progress = { s.progress }, modifier = Modifier.fillMaxWidth())
+                        LinearProgressIndicator(progress = { s.progress }, modifier = Modifier.fillMaxWidth(), color = c.accent, trackColor = c.chip)
                     }
                     is UpdateState.Installing -> StatusRow(
-                        icon = { CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) },
+                        icon = { CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = c.accent, trackColor = c.chip) },
                         title = "Installing version ${s.release.versionName}…",
                     )
                     is UpdateState.NeedsPermission -> {
                         StatusRow(
-                            icon = { Icon(Icons.Outlined.SystemUpdate, null, tint = MaterialTheme.colorScheme.secondary) },
+                            icon = { Icon(Icons.Outlined.SystemUpdate, null, tint = c.rose) },
                             title = "Version ${s.release.versionName} is ready",
                         )
                         Spacer(Modifier.height(8.dp))
                         Text(
                             "One time only: allow Stratas to install its own updates. Turn on the switch, then come back.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = c.subtext,
                         )
                         Spacer(Modifier.height(12.dp))
-                        FilledTonalButton(onClick = onAllow) { Text("Allow updates") }
+                        AccentButton("Allow updates", onAllow)
                     }
                     is UpdateState.Failed -> StatusRow(
-                        icon = { Icon(Icons.Outlined.CloudOff, null, tint = MaterialTheme.colorScheme.error) },
+                        icon = { Icon(Icons.Outlined.CloudOff, null, tint = c.error) },
                         title = s.message,
-                        action = { TextButton(onClick = onCheck) { Text("Try again") } },
+                        action = { TextButton(onClick = onCheck) { Text("Try again", color = c.accent, style = MaterialTheme.typography.labelLarge) } },
                     )
                 }
             }
@@ -192,9 +207,19 @@ private fun StatusRow(
 ) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         icon()
-        Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Text(title, style = MaterialTheme.typography.titleSmall, color = Stratas.colors.text, modifier = Modifier.weight(1f))
         action?.invoke()
     }
+}
+
+private fun today(): String =
+    LocalDate.now().format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault())).uppercase(Locale.getDefault())
+
+private fun SkyPhase.label(): String = when (this) {
+    SkyPhase.EarlyMorning -> "EARLY MORNING"
+    SkyPhase.Midday -> "DAYTIME"
+    SkyPhase.Evening -> "EVENING"
+    SkyPhase.Night -> "NIGHT"
 }
 
 private fun greeting(): String = when (LocalTime.now().hour) {
