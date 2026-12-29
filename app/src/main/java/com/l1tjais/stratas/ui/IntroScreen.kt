@@ -50,7 +50,11 @@ private val Gentle = CubicBezierEasing(0.33f, 0f, 0.2f, 1f)
  * (the Stratas logo, life size) and the name writes itself in. Tap anywhere to skip ahead.
  */
 @Composable
-fun IntroScreen(onBegin: () -> Unit) {
+fun IntroScreen(onBegin: () -> Unit, welcomeBack: String? = null) {
+    // On everyday opens there's no button: the sunrise plays a little quicker, then Stratas opens by itself.
+    val auto = welcomeBack != null
+    val pace = if (auto) 0.7f else 1f
+    fun ms(v: Int) = (v * pace).toInt()
     val c = Stratas.colors
     val sky = remember { Animatable(0f) }
     val hills = remember { Animatable(0f) }
@@ -61,15 +65,22 @@ fun IntroScreen(onBegin: () -> Unit) {
     )
 
     LaunchedEffect(Unit) {
-        launch { hills.animateTo(1f, tween(1400, easing = Gentle)) }
-        launch { sky.animateTo(0.45f, tween(3200, delayMillis = 300, easing = Gentle)) }
-        words.animateTo(1f, tween(2400, delayMillis = 1900, easing = LinearEasing))
+        launch { hills.animateTo(1f, tween(ms(1400), easing = Gentle)) }
+        launch { sky.animateTo(0.45f, tween(ms(3200), delayMillis = ms(300), easing = Gentle)) }
+        words.animateTo(1f, tween(ms(2400), delayMillis = ms(1900), easing = LinearEasing))
+        if (auto) {
+            kotlinx.coroutines.delay(500)
+            onBegin()
+        }
     }
 
-    fun skip() = scope.launch {
-        launch { sky.snapTo(0.45f) }
-        launch { hills.snapTo(1f) }
-        launch { words.snapTo(1f) }
+    fun skip() {
+        if (auto) { onBegin(); return }
+        scope.launch {
+            launch { sky.snapTo(0.45f) }
+            launch { hills.snapTo(1f) }
+            launch { words.snapTo(1f) }
+        }
     }
 
     BoxWithConstraints(
@@ -106,7 +117,7 @@ fun IntroScreen(onBegin: () -> Unit) {
             Spacer(Modifier.height(10.dp))
             val tag = ((words.value - 0.55f) / 0.3f).coerceIn(0f, 1f)
             Text(
-                "Your whole life, in one calm place.",
+                welcomeBack ?: "Your whole life, in one calm place.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = Sunrise.softTextOn(t),
                 textAlign = TextAlign.Center,
@@ -115,7 +126,7 @@ fun IntroScreen(onBegin: () -> Unit) {
         }
 
         val ready = ((words.value - 0.8f) / 0.2f).coerceIn(0f, 1f)
-        Column(
+        if (!auto) Column(
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()

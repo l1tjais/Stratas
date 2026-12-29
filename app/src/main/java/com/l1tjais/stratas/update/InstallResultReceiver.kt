@@ -15,6 +15,7 @@ class InstallResultReceiver : BroadcastReceiver() {
                 val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
                 confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 try {
+                    com.l1tjais.stratas.Away.markOwnTrip()
                     context.startActivity(confirm)
                 } catch (_: Exception) {
                     Updater.setState(UpdateState.Idle)

@@ -31,6 +31,8 @@ import com.l1tjais.stratas.update.UpdateState
 import com.l1tjais.stratas.update.Updater
 import kotlinx.coroutines.launch
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -47,6 +49,10 @@ import com.l1tjais.stratas.ui.setup.SetupScreen
 enum class Screen(val label: String) { Intro("Intro"), Setup("Setup"), Home("Home"), Insights("What I've learned") }
 
 class MainActivity : ComponentActivity() {
+    /** True while the sunrise plays on opening the app. */
+    private var sunrise by mutableStateOf(false)
+    private var stoppedAt = 0L
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -75,10 +81,10 @@ class MainActivity : ComponentActivity() {
             // The main screen notes its own tabs.
             LaunchedEffect(screen) { if (screen != Screen.Setup && screen != Screen.Home) AppJournal.onScreen(screen.label) }
             // The sky sits behind the status bar, so its icons follow the sky: dark on a pale sky, light otherwise.
-            LaunchedEffect(phase, dark) {
+            LaunchedEffect(phase, dark, sunrise) {
                 val clear = android.graphics.Color.TRANSPARENT
                 enableEdgeToEdge(
-                    statusBarStyle = if (phase.isBright) SystemBarStyle.light(clear, clear) else SystemBarStyle.dark(clear),
+                    statusBarStyle = if (phase.isBright && !sunrise) SystemBarStyle.light(clear, clear) else SystemBarStyle.dark(clear),
                     navigationBarStyle = if (dark) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear),
                 )
             }
@@ -119,7 +125,15 @@ class MainActivity : ComponentActivity() {
                             Screen.Insights -> InsightsScreen(onBack = { screen = Screen.Home })
                         }
                     }
-                    val onHome = screen == Screen.Home
+                    // Every time you open Stratas, the sunrise plays over Today, then fades away.
+                    AnimatedVisibility(
+                        visible = sunrise && screen == Screen.Home,
+                        enter = EnterTransition.None,
+                        exit = fadeOut(tween(600)),
+                    ) {
+                        IntroScreen(onBegin = { sunrise = false }, welcomeBack = welcomeLine(answers.name))
+                    }
+                    val onHome = screen == Screen.Home && !sunrise
                     if (showNotes && onHome) WhatsNewDialog(notes) { showNotes = false }
                     if (onHome && available != null && !showNotes && dismissedFor != available.versionCode) {
                         UpdateDialog(
@@ -136,11 +150,34 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         AppJournal.opened()
+        // Play the sunrise when you open the app, but not when coming back from a screen Stratas
+        // opened itself (settings, the installer), after turning or folding the phone, or after a blink away.
+        val awayLong = stoppedAt == 0L || System.currentTimeMillis() - stoppedAt > 3_000
+        if (!Away.ownTrip && !keepScreenOnRecreate && awayLong && Answers.get(applicationContext).setupDone) sunrise = true
+        Away.ownTrip = false
+        keepScreenOnRecreate = false
     }
 
     override fun onStop() {
         super.onStop()
         AppJournal.closed(applicationContext)
+        stoppedAt = System.currentTimeMillis()
+        if (isChangingConfigurations) keepScreenOnRecreate = true
+    }
+
+    private fun welcomeLine(name: String?): String {
+        val hello = when (java.time.LocalTime.now().hour) {
+            in 5..11 -> "Good morning"
+            in 12..17 -> "Good afternoon"
+            in 18..22 -> "Good evening"
+            else -> "Hey, it's late"
+        }
+        return if (name != null) "$hello, $name." else "$hello."
+    }
+
+    companion object {
+        /** Set while the screen is being rebuilt after turning or folding the phone. */
+        private var keepScreenOnRecreate = false
     }
 
     override fun onResume() {

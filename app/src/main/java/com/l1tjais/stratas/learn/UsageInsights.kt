@@ -78,6 +78,7 @@ object UsageInsights {
 
     /** Opens the Android screen where you allow Stratas to see app usage. */
     fun openAccessSettings(context: Context) {
+        com.l1tjais.stratas.Away.markOwnTrip()
         val direct = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.fromParts("package", context.packageName, null))
         try {
             context.startActivity(direct)

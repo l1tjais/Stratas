@@ -89,6 +89,7 @@ object Updater {
 
     /** Called when you tap Update: finishes the download if needed, then installs. */
     suspend fun installUpdate(context: Context, release: Release) {
+        com.l1tjais.stratas.Away.markOwnTrip()
         if (!lock.tryLock()) return
         try {
             val apk = try {
@@ -109,6 +110,7 @@ object Updater {
 
     /** Opens the Android screen where the user allows Stratas to install its own updates. */
     fun openInstallPermissionSettings(context: Context) {
+        com.l1tjais.stratas.Away.markOwnTrip()
         val intent = Intent(
             Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
             Uri.parse("package:${context.packageName}"),
