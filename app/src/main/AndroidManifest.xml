@@ -40,8 +40,77 @@
             </intent-filter>
         </activity>
 
+        <!-- App limits: the screen to set them, the calm screen over an app whose time is up, and the watcher. -->
+        <activity
+            android:name=".limits.LimitsActivity"
+            android:exported="false"
+            android:label="App limits"
+            android:theme="@style/Theme.Stratas" />
+
+        <activity
+            android:name=".limits.BlockActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.l1tjais.stratas.limits"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.Stratas" />
+
+        <service
+            android:name=".limits.LimitWatcher"
+            android:exported="true"
+            android:label="@string/limit_watcher_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/limit_watcher" />
+        </service>
+
         <receiver
             android:name=".update.InstallResultReceiver"
             android:exported="false" />
+
+        <!-- Widgets: "Your one thing" on the home screen, and on the Galaxy Flip's cover screen. -->
+        <receiver
+            android:name=".widget.NowWidget"
+            android:exported="false"
+            android:label="@string/w_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_home" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.CoverWidget"
+            android:exported="false"
+            android:label="@string/w_cover_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_cover" />
+            <meta-data
+                android:name="com.samsung.android.appwidget.provider"
+                android:resource="@xml/samsung_widget_cover" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.WidgetActions"
+            android:exported="false" />
+
+        <activity
+            android:name=".widget.PickActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Stratas.Sheet"
+            android:windowSoftInputMode="adjustResize" />
     </application>
 </manifest>

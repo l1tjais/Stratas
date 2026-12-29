@@ -80,6 +80,27 @@ fun linkOneThing(goals: Goals, days: Days, text: String) {
     days.put(Goals.ONE_STEP, match?.let { "${it.first.id}/${it.second.id}" })
 }
 
+/**
+ * Keeps today's one thing and goal steps in step, wherever the one thing was set or ticked
+ * (Today, the morning moment, the evening look-back or the widget).
+ */
+fun syncOneThing(goals: Goals, days: Days) {
+    val one = days.text(Days.ONE)
+    var link = days.text(Goals.ONE_STEP)
+    val linked = link?.let { l -> goals.find(l.substringBefore('/'))?.steps?.firstOrNull { it.id == l.substringAfter('/') } }
+    if (one == null || (linked != null && linked.text != one) || (link != null && linked == null)) {
+        days.put(Goals.ONE_STEP, null); link = null
+    }
+    if (link == null && one != null) {
+        goals.nextSteps().firstOrNull { it.second.text == one }?.let { (g, s) -> link = "${g.id}/${s.id}"; days.put(Goals.ONE_STEP, link) }
+    }
+    val l = link ?: return
+    val step = goals.find(l.substringBefore('/'))?.steps?.firstOrNull { it.id == l.substringAfter('/') } ?: return
+    val oneDone = days.text(Days.ONE_DONE) == "yes"
+    if (oneDone && !step.isDone) goals.setStepDone(l.substringBefore('/'), step.id, true)
+    else if (!oneDone && step.done == java.time.LocalDate.now()) goals.setStepDone(l.substringBefore('/'), step.id, false)
+}
+
 /** The next steps of your goals, as ideas for today's one thing. */
 @Composable
 fun rememberNextStepTexts(): List<String> {

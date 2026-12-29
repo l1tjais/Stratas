@@ -1,0 +1,6 @@
+<resources>
+    <string name="w_name">Your one thing</string>
+    <string name="w_desc">The one thing that matters today. Tick it off, add a glass of water or a habit, without opening Stratas.</string>
+    <string name="w_cover_name">Stratas: your one thing</string>
+    <string name="w_cover_desc">Your one thing on the cover screen, with a Done button.</string>
+</resources>

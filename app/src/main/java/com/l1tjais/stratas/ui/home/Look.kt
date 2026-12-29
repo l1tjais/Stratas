@@ -9,6 +9,7 @@ import androidx.compose.material.icons.outlined.MonitorWeight
 import androidx.compose.material.icons.outlined.Park
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.Timeline
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.SelfImprovement
 import androidx.compose.material.icons.outlined.TrendingUp
@@ -52,6 +53,7 @@ enum class SkySize(val label: String, val dp: Int) { Tall("Tall", 300), Short("S
 
 /** Every card the dashboard can hold. Cards for a part of life only show when you picked that part in setup. */
 enum class CardKind(val title: String, val icon: ImageVector, val area: Area?, val tint: Tint, val line: String) {
+    Day("Your day", Icons.Outlined.Timeline, null, Tint.Gold, "Your day in one line, from wake-up to bed"),
     ScreenTime("Screen time", Icons.Outlined.PhoneAndroid, null, Tint.Gold, "Today against your goal"),
     Instead("Instead of scrolling", Icons.Outlined.Park, null, Tint.Sage, "Something you'd rather do"),
     Goal("Your 3 months", Icons.Outlined.Flag, null, Tint.Lavender, "Where you're heading, and why"),
@@ -81,6 +83,15 @@ fun Board.cards(a: Answers): List<Placed> {
     return list.filter { it.kind.available(a) }
 }
 
+/** Once, for layouts arranged before the "Your day" card existed: put it on top, where the day line was. */
+fun Board.offerDayCard(a: Answers) {
+    if (this["day_card_offered"] != null) return
+    this["day_card_offered"] = "yes"
+    if (this[Board.CARDS] == null) return
+    val now = cards(a)
+    if (now.none { it.kind == CardKind.Day }) saveCards(listOf(Placed(CardKind.Day, true, CardKind.Day.tint)) + now)
+}
+
 fun Board.saveCards(cards: List<Placed>) =
     set(Board.CARDS, org.json.JSONArray(cards.map { "${it.kind.name}|${if (it.wide) "wide" else "half"}|${it.tint.name}" }).toString())
 
@@ -98,7 +109,7 @@ fun defaultCards(a: Answers): List<Placed> {
         a.list(Q.INSTEAD).isNotEmpty() -> CardKind.Instead
         else -> CardKind.entries.firstOrNull { it.area != null && it.available(a) } ?: CardKind.Goal
     }
-    return listOf(Placed(CardKind.ScreenTime, false, CardKind.ScreenTime.tint), Placed(focus, false, focus.tint), Placed(CardKind.Goals, true, CardKind.Goals.tint))
+    return listOf(Placed(CardKind.Day, true, CardKind.Day.tint), Placed(CardKind.ScreenTime, false, CardKind.ScreenTime.tint), Placed(focus, false, focus.tint), Placed(CardKind.Goals, true, CardKind.Goals.tint))
 }
 
 fun Board.accent(): Tint? = Tint.entries.firstOrNull { it.name == this[Board.ACCENT] }

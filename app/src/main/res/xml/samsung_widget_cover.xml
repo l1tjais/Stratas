@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tells Samsung's cover screen that this widget is made for it. -->
+<samsung-appwidget-provider display="sub_screen" />

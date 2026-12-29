@@ -3,6 +3,7 @@ package com.l1tjais.stratas
 import android.app.Application
 import com.l1tjais.stratas.learn.LearnWorker
 import com.l1tjais.stratas.update.UpdateWorker
+import com.l1tjais.stratas.widget.NowWidgets
 
 class StratasApp : Application() {
     override fun onCreate() {
@@ -11,5 +12,7 @@ class StratasApp : Application() {
         UpdateWorker.schedule(this)
         // Writes down each day's phone use, so progress can be shown over months.
         LearnWorker.schedule(this)
+        // Home and cover screen widgets redraw whenever something changes in Stratas.
+        NowWidgets.watch(this)
     }
 }
