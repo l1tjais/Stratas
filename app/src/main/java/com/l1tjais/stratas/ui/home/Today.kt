@@ -196,19 +196,21 @@ fun SkyPage(
                 val headerDp = if (kicker != null) 76 else 58
                 Spacer(Modifier.height((skyDp - headerDp - 80).coerceAtLeast(18).dp))
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(24.dp + LocalBarSpace.current))
             }
         }
     }
         // Once the page scrolls, a strip in the sky's top color sits behind the clock and icons, so they stay readable.
         val density = androidx.compose.ui.platform.LocalDensity.current
         val shown = if (skyDp == 0) 1f else (scroll.value / with(density) { 48.dp.toPx() }).coerceIn(0f, 1f)
-        if (shown > 0f) Box(
-            Modifier
-                .fillMaxWidth()
-                .height(topInset)
-                .background((if (skyDp == 0) c.background else phase.top).copy(alpha = shown)),
-        )
+        if (shown > 0f) {
+            val strip = (if (skyDp == 0) c.background else phase.top).copy(alpha = shown)
+            Column(Modifier.fillMaxWidth()) {
+                Box(Modifier.fillMaxWidth().height(topInset).background(strip))
+                // A soft fade under the strip, so cards slide away under it instead of being cut by a hard line.
+                Box(Modifier.fillMaxWidth().height(18.dp).background(Brush.verticalGradient(listOf(strip, strip.copy(alpha = 0f)))))
+            }
+        }
     }
 }
 

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -165,9 +166,12 @@ fun MainShell(updateState: UpdateState, actions: ShellActions, phase: SkyPhase =
         close = { (context as? Activity)?.moveTaskToBack(true) },
         minute = minute,
     )
-    CompositionLocalProvider(LocalEnv provides env) {
-        Column(Modifier.fillMaxSize().background(Stratas.colors.background)) {
-            Box(Modifier.weight(1f)) {
+    // Pages run all the way down behind the bar (it has rounded corners and a raised plus),
+    // and leave room at their end so the last card can scroll clear of it.
+    val barSpace = 66.dp + androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    CompositionLocalProvider(LocalEnv provides env, LocalBarSpace provides barSpace) {
+        Box(Modifier.fillMaxSize().background(Stratas.colors.background)) {
+            Box(Modifier.fillMaxSize()) {
                 val shown = if (dayOpen && tab != Tab.Day) Tab.Day else tab
                 AnimatedContent(shown, transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(180)) }, label = "tab") { t ->
                     when (t) {
@@ -180,11 +184,16 @@ fun MainShell(updateState: UpdateState, actions: ShellActions, phase: SkyPhase =
                     }
                 }
             }
-            BottomBar(tabs, tab, onTab = { tabName = it.name; dayOpen = false; if (it != Tab.Today) editing = false }, onPlus = { adding = true })
+            Box(Modifier.align(Alignment.BottomCenter)) {
+                BottomBar(tabs, tab, onTab = { tabName = it.name; dayOpen = false; if (it != Tab.Today) editing = false }, onPlus = { adding = true })
+            }
         }
         if (adding) QuickAdd { adding = false }
     }
 }
+
+/** How much of the bottom of the screen the tab bar covers, so pages can leave room for it. */
+val LocalBarSpace = androidx.compose.runtime.compositionLocalOf { 0.dp }
 
 val Tab.icon: ImageVector
     get() = when (this) {

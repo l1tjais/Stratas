@@ -38,6 +38,16 @@ class Limits private constructor(context: Context) {
         }
     }
 
+    init {
+        // Before 0.1.24, more time could be swallowed by time already used, so the app closed again at once
+        // and each try climbed the ladder. Anyone caught by that gets a fresh start today, once.
+        if (!prefs.getBoolean(KEY_LADDER_FIX, false)) {
+            val e = prefs.edit()
+            prefs.all.keys.filter { it.startsWith("ext/") || it.startsWith("extra/") }.forEach { e.remove(it) }
+            e.putBoolean(KEY_LADDER_FIX, true).apply()
+        }
+    }
+
     /** The main switch. Turning it off stops all blocking at once. */
     val on = mutableStateOf(prefs.getBoolean(KEY_ON, true))
 
@@ -72,12 +82,9 @@ class Limits private constructor(context: Context) {
      */
     fun grantExtra(pkg: String, mins: Int, reason: String?, usedMs: Long = 0L) {
         val d = today()
-        val base = minutes[pkg] ?: 0
-        val usedMins = ((usedMs + 59_999) / 60_000).toInt()
-        val extraNow = maxOf(extraMinutesToday(pkg), usedMins - base)
         prefs.edit()
             .putInt("ext/$d/$pkg", extensionsToday(pkg) + 1)
-            .putInt("extra/$d/$pkg", extraNow + mins)
+            .putInt("extra/$d/$pkg", extraAfter(minutes[pkg] ?: 0, extraMinutesToday(pkg), usedMs, mins))
             .apply()
         if (!reason.isNullOrBlank()) addReason(pkg, reason.trim())
         clearOldDays()
@@ -110,6 +117,13 @@ class Limits private constructor(context: Context) {
         private const val KEY_APPS = "apps"
         private const val KEY_ON = "on"
         private const val KEY_REASONS = "reasons"
+        private const val KEY_LADDER_FIX = "ladder_fix_1"
+
+        /** Extra minutes for today after asking for [mins] more: counted from now, never from time already spent. */
+        fun extraAfter(limit: Int, extraSoFar: Int, usedMs: Long, mins: Int): Int {
+            val usedMins = ((usedMs + 59_999) / 60_000).toInt()
+            return maxOf(extraSoFar, usedMins - limit) + mins
+        }
 
         @Volatile private var instance: Limits? = null
         fun get(context: Context): Limits =

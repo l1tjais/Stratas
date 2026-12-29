@@ -105,7 +105,7 @@ fun GoalScreen(goals: Goals, src: Sources, id: String, onBack: () -> Unit, onEdi
             TextButton({ onEdit(g) }) { Text("Change", color = c.accent) }
         }
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(bottom = 28.dp),
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(bottom = 28.dp + com.l1tjais.stratas.ui.home.LocalBarSpace.current),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             SectionLabel(g.kind.label, Icons.Outlined.Flag, tint)

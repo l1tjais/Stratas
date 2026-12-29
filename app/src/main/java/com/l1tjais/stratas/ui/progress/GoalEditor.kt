@@ -88,7 +88,7 @@ fun GoalEditor(answers: Answers, start: Goal?, isNew: Boolean, stepIdeas: List<S
             IconButton(onClose) { Icon(Icons.Outlined.Close, "Close", tint = c.subtext) }
         }
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(top = 8.dp, bottom = 24.dp),
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(top = 8.dp, bottom = 24.dp + com.l1tjais.stratas.ui.home.LocalBarSpace.current),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (isNew && start?.from == null) Question("What kind of goal?", "Pick the one that fits. Numbers fill in by themselves where they can.") {
