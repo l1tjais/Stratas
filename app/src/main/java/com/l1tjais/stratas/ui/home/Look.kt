@@ -144,32 +144,113 @@ enum class Tab(val label: String, val area: Area?) {
     Habits("Habits", Area.Habits), Plans("Plans", Area.Plans), Week("Week", null), Mind("Mind", Area.Mind),
     You("You", null);
 
-    /** Today and You can be moved but never removed. */
-    val removable get() = this != Today && this != You
+    /** Today, Life and You can be moved but never removed: Life is where every part of life lives. */
+    val removable get() = this != Today && this != Life && this != You
 }
 
 /** The tabs you can choose from: the general ones and one per part of life you picked. */
 fun availableTabs(a: Answers) = Tab.entries.filter { it.area == null || a.hasArea(it.area) }
 
+/** The bar holds this many tabs at most; everything else lives in Life. */
+const val MAX_TABS = 5
+
+/** The bar until you change it: short, and the same for everyone. */
+val DefaultTabs = listOf(Tab.Today, Tab.Life, Tab.Progress, Tab.You)
+
 /** Your tabs, in your order. Today and You are always there. */
 fun Board.tabs(a: Answers): List<Tab> {
     val saved = if (this[Board.TABS] != null) list(Board.TABS).mapNotNull { n -> Tab.entries.firstOrNull { it.name == n } }
-    else listOf(Tab.Today, Tab.Day, Tab.Life, Tab.Progress, Tab.You)
+    else DefaultTabs
     var t = saved.filter { it.area == null || a.hasArea(it.area) }.distinct()
     // Lists saved before Today and You could move held only the tabs between them.
     if (Tab.Today !in t) t = listOf(Tab.Today) + t
     if (Tab.You !in t) t = t + Tab.You
+    // Life holds every part of life, so it's always in the bar.
+    if (Tab.Life !in t) t = t.toMutableList().apply { add(indexOf(Tab.Today) + 1, Tab.Life) }
     return t
 }
 
 fun Board.saveTabs(tabs: List<Tab>) = setList(Board.TABS, tabs.map { it.name })
 
-/** Once, for tab lists set before "Your day" existed: add it right after Today. */
-fun Board.offerDayTab(a: Answers) {
-    if (this["day_tab_offered"] != null) return
-    this["day_tab_offered"] = "yes"
-    if (this[Board.TABS] == null) return
-    val now = tabs(a)
-    if (Tab.Day !in now) saveTabs(now.toMutableList().apply { add(indexOf(Tab.Today) + 1, Tab.Day) })
+// ---------- Parts of life, in Life ----------
+
+/** A part of life with a page of its own. They all live in Life; any of them can also be pinned to the bar. */
+val Tab.isSection get() = area != null || this == Tab.Week
+
+val Tab.tint: Tint
+    get() = when (this) {
+        Tab.Money -> Tint.Gold
+        Tab.Health -> Tint.Sage
+        Tab.People -> Tint.Rose
+        Tab.Habits -> Tint.Coral
+        Tab.Plans, Tab.Week -> Tint.Lavender
+        Tab.Mind -> Tint.Sky
+        else -> Tint.Gold
+    }
+
+/** Whether a part of life is on: picked in setup (or switched on later). Your week is on while plans or habits are. */
+fun Board.sectionOn(t: Tab, a: Answers): Boolean = when {
+    t.area != null -> a.hasArea(t.area)
+    t == Tab.Week -> this["week_off"] == null && (a.hasArea(Area.Plans) || a.hasArea(Area.Habits))
+    else -> false
 }
+
+/**
+ * The parts of life that are on, most important first. Until you arrange them: the part you said to start with,
+ * then the ones you rated lowest in setup (where help counts most), then the usual order. Your week follows Plans.
+ */
+fun Board.sections(a: Answers): List<Tab> {
+    val on = Tab.entries.filter { it.isSection && sectionOn(it, a) }
+    val saved = list(LIFE_ORDER).mapNotNull { n -> on.firstOrNull { it.name == n } }
+    if (saved.isNotEmpty()) return saved + on.filter { it !in saved }
+    val focus = on.firstOrNull { it.area?.title == a[Q.FIRST_FOCUS] }
+    fun rating(t: Tab) = when (t.area) {
+        Area.Money -> a.int("rating_money"); Area.Health -> a.int("rating_health"); Area.People -> a.int("rating_people")
+        else -> null
+    } ?: 6
+    val areas = on.filter { it.area != null && it != focus }.sortedWith(compareBy({ rating(it) }, { it.ordinal }))
+    val ordered = listOfNotNull(focus) + areas
+    if (Tab.Week !in on) return ordered
+    val after = ordered.indexOf(Tab.Plans).takeIf { it >= 0 } ?: ordered.indexOf(Tab.Habits)
+    return ordered.toMutableList().apply { add(if (after >= 0) after + 1 else size, Tab.Week) }
+}
+
+fun Board.saveSections(order: List<Tab>) = setList(LIFE_ORDER, order.map { it.name })
+
+/** Parts of life that are off. They keep everything you logged and come back as they were. */
+fun Board.offSections(a: Answers): List<Tab> = Tab.entries.filter { it.isSection && !sectionOn(it, a) && (it != Tab.Week || a.hasArea(Area.Plans) || a.hasArea(Area.Habits)) }
+
+/** Turns a part of life on or off everywhere: Life, Today's cards, the plus menu, Your day, suggestions. */
+fun Board.setSectionOn(t: Tab, a: Answers, on: Boolean) {
+    val area = t.area
+    if (area != null) {
+        if (a.hasArea(area) != on) a.toggle(Q.AREAS, area.name)
+    } else if (t == Tab.Week) this["week_off"] = if (on) null else "yes"
+    if (!on && t in tabs(a)) saveTabs(tabs(a) - t)
+}
+
+private const val LIFE_ORDER = "life_order"
+
+/**
+ * Once, for people who arranged their own tabs: the bar becomes the short one, and the old one is kept
+ * so a single tap brings it back. Returns nothing; Today shows the choice while "bar_choice" is "ask".
+ */
+fun Board.calmBar(a: Answers) {
+    if (this["bar_v2"] != null) return
+    this["bar_v2"] = "yes"
+    if (this[Board.TABS] == null) return
+    val mine = tabs(a)
+    if (mine == DefaultTabs) return
+    setList("tabs_before", mine.map { it.name })
+    this[Board.TABS] = null
+    this["bar_choice"] = "ask"
+}
+
+/** The tabs from before the short bar, if there's still a choice to make. */
+fun Board.oldTabs(a: Answers): List<Tab>? = if (this["bar_choice"] != "ask") null
+else list("tabs_before").mapNotNull { n -> Tab.entries.firstOrNull { it.name == n } }.filter { it.area == null || a.hasArea(it.area) }
+
+fun Board.keepNewBar() { this["bar_choice"] = "new" }
+fun Board.keepOldBar(a: Answers) { oldTabs(a)?.let { saveTabs(it) }; this["bar_choice"] = "old" }
+
 

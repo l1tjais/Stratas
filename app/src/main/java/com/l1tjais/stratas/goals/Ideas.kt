@@ -35,11 +35,13 @@ fun Sources.ideas(goals: Goals, topApp: String? = null): List<Idea> {
         }
     }
     val today = LocalDate.now()
+    // Ideas only for parts of life that are on; phone time and your 3 months are always yours.
+    val health = a.hasArea(com.l1tjais.stratas.ui.setup.Area.Health)
     val list = buildList {
         // Weight: from your latest weight (or your setup answer) to your goal weight, about half a kilo a week.
         val goalW = a.float(Q.GOAL_WEIGHT)
         val nowW = weights().lastOrNull()?.second ?: a.float(Q.WEIGHT)
-        if (!hideWeight && goalW != null && nowW != null && abs(nowW - goalW) >= 0.5f && goalW >= com.l1tjais.stratas.health.healthyMinKg(a.float(Q.HEIGHT))) {
+        if (health && !hideWeight && goalW != null && nowW != null && abs(nowW - goalW) >= 0.5f && goalW >= com.l1tjais.stratas.health.healthyMinKg(a.float(Q.HEIGHT))) {
             val losing = goalW < nowW
             val weeks = com.l1tjais.stratas.health.gentleWeeks(nowW, goalW).toLong().coerceIn(4, 104)
             val g = Goal(title = "Reach ${weightText(if (u.metric) goalW else Math.round(goalW * 2.20462f) / 2.20462f, u)}", kind = GoalKind.Weight, start = nowW, target = goalW, due = today.plusWeeks(weeks), tint = "Rose", from = "weight")
@@ -57,7 +59,7 @@ fun Sources.ideas(goals: Goals, topApp: String? = null): List<Idea> {
         // Steps: from what you really walk now to your daily goal.
         val stepsGoal = a.int(Q.STEPS_GOAL)
         val nowSteps = recentSteps()
-        if (stepsGoal != null && nowSteps != null && stepsGoal - nowSteps >= 500) {
+        if (health && stepsGoal != null && nowSteps != null && stepsGoal - nowSteps >= 500) {
             val g = Goal(title = "${com.l1tjais.stratas.health.stepsWords(stepsGoal)} steps a day", kind = GoalKind.Walk, start = nowSteps, target = stepsGoal.toFloat(), due = today.plusWeeks(8), tint = "Sky", from = "walk")
             add(Idea("walk", g, "You walk about ${com.l1tjais.stratas.health.stepsWords(Math.round(nowSteps))} steps a day now.", listOf(
                 "Walk 10 minutes after lunch",
@@ -68,7 +70,7 @@ fun Sources.ideas(goals: Goals, topApp: String? = null): List<Idea> {
         // Sleep: when sleeping better matters to you and the nights are shorter than your goal.
         val sleepGoal = a.float(Q.SLEEP_GOAL)
         val nowSleep = recentSleep()
-        if ("Sleep better" in a.list(Q.HEALTH_FOCUS) && sleepGoal != null && nowSleep != null && sleepGoal - nowSleep >= 0.25f) {
+        if (health && "Sleep better" in a.list(Q.HEALTH_FOCUS) && sleepGoal != null && nowSleep != null && sleepGoal - nowSleep >= 0.25f) {
             val g = Goal(title = "Sleep ${hours(sleepGoal)} a night", kind = GoalKind.Sleep, start = nowSleep, target = sleepGoal, due = today.plusWeeks(6), tint = "Lavender", from = "sleep")
             add(Idea("sleep", g, "You sleep about ${hours(nowSleep)} a night now.", listOf(
                 "Go to bed 15 minutes earlier this week",
@@ -91,7 +93,7 @@ fun Sources.ideas(goals: Goals, topApp: String? = null): List<Idea> {
         }
         // Saving: three months of your monthly saving.
         val save = a.float(Q.SAVE_GOAL)
-        if (save != null && save > 0f) {
+        if (a.hasArea(com.l1tjais.stratas.ui.setup.Area.Money) && save != null && save > 0f) {
             val target = save * 3
             val g = Goal(title = "Save ${money(target, u.currency)} in 3 months", kind = GoalKind.Money, start = 0f, target = target, due = today.plusMonths(3), tint = "Gold", from = "money")
             add(Idea("money", g, "Three months of the ${money(save, u.currency)} you'd like to put aside each month.", listOf(
@@ -113,7 +115,7 @@ fun Sources.ideas(goals: Goals, topApp: String? = null): List<Idea> {
             )))
         }
         // Habits you want to build: make each one stick, 20 days in 6 weeks.
-        a.list(Q.HABITS_BUILD).take(3).forEach { h ->
+        if (a.hasArea(com.l1tjais.stratas.ui.setup.Area.Habits)) a.list(Q.HABITS_BUILD).take(3).forEach { h ->
             val g = Goal(title = "$h on 20 days", kind = GoalKind.Habit, habit = h, start = 0f, target = 20f, due = today.plusWeeks(6), tint = "Coral", from = "habit:$h")
             add(Idea("habit:$h", g, "A habit you want to build. Ticks from Today count.", listOf(
                 "Pick a set time of day for it",

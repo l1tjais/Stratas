@@ -104,7 +104,7 @@ fun YouPage(board: Board, phase: SkyPhase, updateState: UpdateState, actions: Sh
                 board[Board.SKY] = SkySize.entries.firstOrNull { it.label == pick }?.name
             }
 
-            Setting("Tabs", "Turn on as many as you like and put them in any order. Today and You always stay. When they don't all fit, swipe the bar sideways.")
+            Setting("Tabs in the bar", "Up to $MAX_TABS, in any order. Today, Life and You always stay. Every part of life is also in Life, so the bar can stay short.")
             TabChooser(board)
 
             Setting("Cards on Today")
@@ -140,7 +140,7 @@ private fun TabChooser(board: Board) {
     val env = LocalEnv.current
     val c = Stratas.colors
     val chosen = board.tabs(env.answers)
-    val others = availableTabs(env.answers).filter { it !in chosen }
+    val others = availableTabs(env.answers).filter { it !in chosen && (!it.isSection || board.sectionOn(it, env.answers)) }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         chosen.forEachIndexed { i, t ->
             Row(
@@ -164,11 +164,13 @@ private fun TabChooser(board: Board) {
                 }
             }
         }
-        if (others.isNotEmpty()) {
+        if (chosen.size >= MAX_TABS) {
             Spacer(Modifier.height(4.dp))
-            Pills(others.map { "+ " + it.label }, { false }) { l -> val add = others.first { "+ " + it.label == l }
-                // New tabs go just before You when You is last, so You stays at the end.
-                board.saveTabs(if (chosen.last() == Tab.You) chosen.dropLast(1) + add + Tab.You else chosen + add) }
+            Text("The bar holds $MAX_TABS. Everything else is in Life, and touching and holding Life jumps straight to any part.", style = MaterialTheme.typography.bodySmall, color = c.subtext)
+        } else if (others.isNotEmpty()) {
+            Spacer(Modifier.height(4.dp))
+            // New tabs go just before You, so You stays at the end.
+            Pills(others.map { "+ " + it.label }, { false }) { l -> others.firstOrNull { "+ " + it.label == l }?.let { pinTab(board, env.answers, it, true) } }
         }
     }
 }

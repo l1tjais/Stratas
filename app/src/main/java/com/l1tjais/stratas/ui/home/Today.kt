@@ -130,6 +130,7 @@ fun TodayScreen(board: Board, phase: SkyPhase, editing: Boolean, onEditing: (Boo
                 if (edit) {
                     EditCards(board) { onEditing(false) }
                 } else {
+                    NewBarCard(board)
                     AnimatedVisibility(visible, enter = fadeIn(tween(700)) + slideInVertically(tween(700)) { it / 6 }) {
                         HeroCard(board.hero(), phase, cards.none { it.kind == CardKind.Day })
                     }
@@ -288,7 +289,7 @@ private fun rememberNow(): Now {
     val goalMs = a.float(Q.SCREEN_GOAL)?.let { (it * 3_600_000).toLong() }
     val context = androidx.compose.ui.platform.LocalContext.current
     val circle = com.l1tjais.stratas.data.Circle.get(context)
-    val bday = circle.dayToday(d.today())
+    val bday = if (a.hasArea(Area.People)) circle.dayToday(d.today()) else null
     // Someone to say hello to, at a good moment: awake for a while, not at work, not about to sleep.
     val reach = if (a.hasArea(Area.People) && env.board.reachOnToday && goodTimeToReach(a, now, wake, sleep, d.today()))
         circle.today(d.today(), now)?.takeIf { it.kind == com.l1tjais.stratas.people.ReachKind.Due } else null

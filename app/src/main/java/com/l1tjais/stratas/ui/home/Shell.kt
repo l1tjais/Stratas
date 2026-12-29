@@ -12,6 +12,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -135,7 +136,7 @@ fun MainShell(updateState: UpdateState, actions: ShellActions, phase: SkyPhase =
         value = true to if (access) withContext(Dispatchers.Default) { runCatching { UsageInsights.compute(context) }.getOrNull() } else null
     }
 
-    androidx.compose.runtime.LaunchedEffect(Unit) { board.offerDayCard(answers); board.offerDayTab(answers) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { board.offerDayCard(answers); board.calmBar(answers) }
     // Today's one thing and goal steps tick each other off, wherever either was changed.
     val goals = remember { com.l1tjais.stratas.data.Goals.get(context) }
     androidx.compose.runtime.LaunchedEffect(days.text(Days.ONE), days.text(Days.ONE_DONE), refresh) { com.l1tjais.stratas.ui.progress.syncOneThing(goals, days) }
@@ -145,14 +146,11 @@ fun MainShell(updateState: UpdateState, actions: ShellActions, phase: SkyPhase =
     val tab = tabs.firstOrNull { it.name == tabName } ?: Tab.Today
     var editing by rememberSaveable { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
-    var dayOpen by rememberSaveable { mutableStateOf(false) }
-    var moneyOpen by rememberSaveable { mutableStateOf(false) }
+    var jumping by remember { mutableStateOf(false) }
     var moneySheet by remember { mutableStateOf<com.l1tjais.stratas.ui.money.MoneySheet?>(null) }
-    var healthOpen by rememberSaveable { mutableStateOf(false) }
     var healthSheet by remember { mutableStateOf<com.l1tjais.stratas.ui.health.HealthSheet?>(null) }
-    var peopleOpen by rememberSaveable { mutableStateOf(false) }
     var peopleSheet by remember { mutableStateOf<com.l1tjais.stratas.ui.people.PeopleSheet?>(null) }
-    // Habits, Plans and Your week open over the current tab when they aren't one of your tabs.
+    // A page that isn't one of your tabs (Your day, or any part of life) opens over the current tab.
     var overlay by rememberSaveable { mutableStateOf<String?>(null) }
     var habitSheet by remember { mutableStateOf<com.l1tjais.stratas.ui.habits.HabitSheet?>(null) }
     var planSheet by remember { mutableStateOf<com.l1tjais.stratas.ui.plans.PlanSheet?>(null) }
@@ -177,18 +175,17 @@ fun MainShell(updateState: UpdateState, actions: ShellActions, phase: SkyPhase =
         money.noticePlanChange(answers, days.today())
     }
     androidx.compose.runtime.LaunchedEffect(tab) { AppJournal.onScreen(tab.label) }
-    BackHandler(enabled = tab != Tab.Today || editing || dayOpen || moneyOpen || healthOpen || peopleOpen || overlay != null) {
+    BackHandler(enabled = tab != Tab.Today || editing || overlay != null) {
         when {
             overlay != null -> overlay = null
-            dayOpen -> dayOpen = false
-            moneyOpen -> moneyOpen = false
-            healthOpen -> healthOpen = false
-            peopleOpen -> peopleOpen = false
             editing -> editing = false
             else -> tabName = Tab.Today.name
         }
     }
 
+    val over = overlay?.let { n -> Tab.entries.firstOrNull { it.name == n } }?.takeIf { it != tab }
+    // A part of life open from anywhere lights up Life in the bar, since that's where it lives.
+    val lit = if (over != null && over.isSection && Tab.Life in tabs) Tab.Life else tab
     val env = Env(
         answers = answers,
         board = board,
@@ -199,13 +196,8 @@ fun MainShell(updateState: UpdateState, actions: ShellActions, phase: SkyPhase =
         onEditAnswers = actions.onEditAnswers,
         onAllowUsage = { UsageInsights.openAccessSettings(context) },
         openTab = { t ->
-            // "Your day" and Money open even when they aren't one of your tabs.
-            if (t == Tab.Day && Tab.Day !in tabs) dayOpen = true
-            else if (t == Tab.Money && Tab.Money !in tabs) moneyOpen = true
-            else if (t == Tab.Health && Tab.Health !in tabs) healthOpen = true
-            else if (t == Tab.People && Tab.People !in tabs) peopleOpen = true
-            else if ((t == Tab.Habits || t == Tab.Plans || t == Tab.Week) && t !in tabs) overlay = t.name
-            else { tabName = t.name; overlay = null }
+            // Pages that aren't in the bar open over the tab you're on; Back returns to it.
+            if (t in tabs) { tabName = t.name; overlay = null; editing = false } else overlay = t.name
         },
         close = { (context as? Activity)?.moveTaskToBack(true) },
         minute = minute,
@@ -222,8 +214,7 @@ fun MainShell(updateState: UpdateState, actions: ShellActions, phase: SkyPhase =
     CompositionLocalProvider(LocalEnv provides env, LocalBarSpace provides barSpace) {
         Box(Modifier.fillMaxSize().background(Stratas.colors.background)) {
             Box(Modifier.fillMaxSize()) {
-                val over = overlay?.let { n -> Tab.entries.firstOrNull { it.name == n } }?.takeIf { it != tab }
-                val shown = if (over != null) over else if (dayOpen && tab != Tab.Day) Tab.Day else if (moneyOpen && tab != Tab.Money) Tab.Money else if (healthOpen && tab != Tab.Health) Tab.Health else if (peopleOpen && tab != Tab.People) Tab.People else tab
+                val shown = over ?: tab
                 AnimatedContent(shown, transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(180)) }, label = "tab") { t ->
                     when (t) {
                         Tab.Today -> TodayScreen(board, phase, editing) { editing = it }
@@ -242,9 +233,15 @@ fun MainShell(updateState: UpdateState, actions: ShellActions, phase: SkyPhase =
                 }
             }
             Box(Modifier.align(Alignment.BottomCenter)) {
-                BottomBar(tabs, tab, onTab = { tabName = it.name; overlay = null; dayOpen = false; moneyOpen = false; healthOpen = false; peopleOpen = false; if (it != Tab.Today) editing = false }, onPlus = { adding = true })
+                BottomBar(
+                    tabs, lit,
+                    onTab = { tabName = it.name; overlay = null; if (it != Tab.Today) editing = false },
+                    onPlus = { adding = true },
+                    onHold = { if (it == Tab.Life) jumping = true },
+                )
             }
         }
+        if (jumping) LifeJump(board.sections(answers), { t -> jumping = false; if (t == Tab.Life) { tabName = Tab.Life.name; overlay = null } else env.openTab(t) }) { jumping = false }
         if (adding) QuickAdd({ adding = false }, { adding = false; healthSheet = it }, { adding = false; peopleSheet = it }, { adding = false; planSheet = it }) { adding = false; moneySheet = it }
         moneySheet?.let { com.l1tjais.stratas.ui.money.MoneySheets(it) { s -> moneySheet = s } }
         healthSheet?.let { com.l1tjais.stratas.ui.health.HealthSheets(it, null) { s -> healthSheet = s } }
@@ -279,7 +276,7 @@ val Tab.icon: ImageVector
  * sideways under a soft fade that shows there's more, and the plus waits at the end.
  */
 @Composable
-private fun BottomBar(tabs: List<Tab>, current: Tab, onTab: (Tab) -> Unit, onPlus: () -> Unit) {
+private fun BottomBar(tabs: List<Tab>, current: Tab, onTab: (Tab) -> Unit, onPlus: () -> Unit, onHold: (Tab) -> Unit) {
     val c = Stratas.colors
     val shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
     Box(Modifier.fillMaxWidth()) {
@@ -296,11 +293,11 @@ private fun BottomBar(tabs: List<Tab>, current: Tab, onTab: (Tab) -> Unit, onPlu
             if (tabs.size <= 5) {
                 val left = tabs.take(tabs.size / 2)
                 val right = tabs.drop(left.size)
-                left.forEach { androidx.compose.runtime.key(it) { TabItem(it, it == current, Modifier.weight(1f)) { onTab(it) } } }
+                left.forEach { androidx.compose.runtime.key(it) { TabItem(it, it == current, Modifier.weight(1f), { onHold(it) }) { onTab(it) } } }
                 Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) { PlusButton(onPlus) }
-                right.forEach { androidx.compose.runtime.key(it) { TabItem(it, it == current, Modifier.weight(1f)) { onTab(it) } } }
+                right.forEach { androidx.compose.runtime.key(it) { TabItem(it, it == current, Modifier.weight(1f), { onHold(it) }) { onTab(it) } } }
             } else {
-                ScrollingTabs(tabs, current, onTab, Modifier.weight(1f))
+                ScrollingTabs(tabs, current, onTab, onHold, Modifier.weight(1f))
                 Box(Modifier.width(72.dp).fillMaxHeight(), contentAlignment = Alignment.TopCenter) { PlusButton(onPlus) }
             }
         }
@@ -308,7 +305,7 @@ private fun BottomBar(tabs: List<Tab>, current: Tab, onTab: (Tab) -> Unit, onPlu
 }
 
 @Composable
-private fun ScrollingTabs(tabs: List<Tab>, current: Tab, onTab: (Tab) -> Unit, modifier: Modifier) {
+private fun ScrollingTabs(tabs: List<Tab>, current: Tab, onTab: (Tab) -> Unit, onHold: (Tab) -> Unit, modifier: Modifier) {
     val c = Stratas.colors
     val scroll = rememberScrollState()
     androidx.compose.foundation.layout.BoxWithConstraints(modifier.height(66.dp)) {
@@ -327,7 +324,7 @@ private fun ScrollingTabs(tabs: List<Tab>, current: Tab, onTab: (Tab) -> Unit, m
             }
         }
         Row(Modifier.fillMaxSize().horizontalScroll(scroll)) {
-            tabs.forEach { t -> androidx.compose.runtime.key(t) { TabItem(t, t == current, Modifier.width(itemW)) { onTab(t) } } }
+            tabs.forEach { t -> androidx.compose.runtime.key(t) { TabItem(t, t == current, Modifier.width(itemW), { onHold(t) }) { onTab(t) } } }
         }
         // Soft fades at the edges where more tabs are waiting.
         val fadeW = 24.dp
@@ -359,11 +356,12 @@ private fun PlusButton(onPlus: () -> Unit) {
 }
 
 @Composable
-private fun TabItem(tab: Tab, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun TabItem(tab: Tab, selected: Boolean, modifier: Modifier, onHold: () -> Unit, onClick: () -> Unit) {
     val c = Stratas.colors
     val color by animateColorAsState(if (selected) c.accent else c.subtext, tween(200), label = "tab")
     Column(
-        modifier.height(66.dp).clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick),
+        modifier.height(66.dp).clip(RoundedCornerShape(18.dp))
+            .combinedClickable(onClick = onClick, onLongClick = if (tab == Tab.Life) onHold else null, onLongClickLabel = if (tab == Tab.Life) "Jump to a part of life" else null),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -470,27 +468,6 @@ private fun QuickRow(icon: ImageVector, tint: Tint, title: String, line: String,
 }
 
 // ---------- The other tabs ----------
-
-/** Everything, in one place, grouped by part of life. Today stays light because this exists. */
-@Composable
-private fun LifePage(board: Board, phase: SkyPhase) {
-    val a = LocalEnv.current.answers
-    SkyPage(board, phase, null, "Your life") {
-        Group(null, listOf(CardKind.Day, CardKind.Week, CardKind.ScreenTime, CardKind.Learning))
-        Area.entries.filter { a.hasArea(it) }.forEach { area -> Group(area.title, CardKind.entries.filter { it.area == area }) }
-        Group("Where you're heading", listOf(CardKind.Goals, CardKind.Goal))
-    }
-}
-
-@Composable
-private fun Group(title: String?, kinds: List<CardKind>) {
-    // A label only when it says more than the card's own title.
-    if (title != null && kinds.size > 1) {
-        Spacer(Modifier.height(4.dp))
-        SectionLabel(title)
-    }
-    CardGrid(kinds.map { Placed(it, true, it.tint) })
-}
 
 /** A tab for one part of life. For now it holds that part's cards; each part grows its own screen later. */
 @Composable

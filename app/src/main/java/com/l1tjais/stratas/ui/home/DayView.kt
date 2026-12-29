@@ -137,13 +137,14 @@ fun buildDay(env: Env, board: Board): DayPlan {
             val done = d.text(Days.ONE_DONE) == "yes"
             add(DayEntry("one", null, one, Icons.Outlined.Flag, Tint.Lavender, done, toggle = { d.put(Days.ONE_DONE, if (done) null else "yes") }))
         }
-        com.l1tjais.stratas.data.Plans.current?.let { plans ->
+        // Parts of life that are off stay out of your day too.
+        if (a.hasArea(com.l1tjais.stratas.ui.setup.Area.Plans)) com.l1tjais.stratas.data.Plans.current?.let { plans ->
             plans.on(today).forEach { o ->
                 add(DayEntry("plan:${o.key}", mins(o.time)?.let(::onLine), o.text, Icons.Outlined.EventNote, Tint.Lavender, o.done, toggle = { plans.setDone(o, !o.done) }))
             }
         }
         // Habits on today's list, at their time or any time. Days off aren't on the list to tick.
-        com.l1tjais.stratas.data.Habits.current?.let { habits ->
+        if (a.hasArea(com.l1tjais.stratas.ui.setup.Area.Habits)) com.l1tjais.stratas.data.Habits.current?.let { habits ->
             val log = d.habitLog()
             habits.forDay(today).forEach { h ->
                 val st = h.status(today, today, log)
@@ -168,7 +169,7 @@ fun buildDay(env: Env, board: Board): DayPlan {
         }
         // People: birthdays and dates today (tick when you've wished them), plans together at their
         // time, and a heads-up a few days before a birthday or date, so there's time to plan.
-        com.l1tjais.stratas.data.Circle.current?.let { circle ->
+        if (a.hasArea(com.l1tjais.stratas.ui.setup.Area.People)) com.l1tjais.stratas.data.Circle.current?.let { circle ->
             val people = circle.all()
             com.l1tjais.stratas.people.eventsOn(people, emptyList(), today).forEach { e ->
                 val done = circle.isDone(e.key)
