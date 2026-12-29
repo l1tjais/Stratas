@@ -126,6 +126,7 @@ object Q {
     const val WORST_TIMES = "screen_worst_times"
     const val SCREEN_NOW = "screen_hours_now"
     const val SCREEN_GOAL = "screen_hours_goal"
+    const val PICKUPS_GUESS = "pickups_guess"
     const val INSTEAD = "instead_of_phone"
     const val NUDGE = "nudge_style"
     const val DISTRACTING_APPS = "distracting_apps"

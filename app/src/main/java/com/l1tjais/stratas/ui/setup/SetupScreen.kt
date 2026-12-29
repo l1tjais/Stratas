@@ -101,7 +101,7 @@ fun SetupScreen(answers: Answers, onFinish: () -> Unit, onClose: (() -> Unit)?) 
                         Spacer(Modifier.height(48.dp))
                     }
                 }
-                ProgressDots(index, list.size, Sunrise.textOn(t))
+                ProgressDots(index, list.size - 1, Sunrise.textOn(t))
                 Spacer(Modifier.height(14.dp))
                 AnimatedContent(chapter.title, transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(tween(200)) }, label = "title") {
                     Text(it, style = MaterialTheme.typography.headlineMedium, color = Sunrise.textOn(t))

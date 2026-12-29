@@ -5,7 +5,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -30,6 +33,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -145,46 +150,6 @@ fun TextAnswer(
     )
 }
 
-/** A time like 07:30, chosen on a clock. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun TimeAnswer(label: String, value: String?, fallback: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
-    val c = Stratas.colors
-    var open by remember { mutableStateOf(false) }
-    val shown = value ?: fallback
-    Column(
-        modifier
-            .clip(RoundedCornerShape(18.dp))
-            .background(c.chip)
-            .clickable { open = true }
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-    ) {
-        Text(label, style = MaterialTheme.typography.bodySmall, color = c.subtext)
-        Text(shown, style = MaterialTheme.typography.headlineSmall, color = if (value == null) c.subtext else c.text)
-    }
-    if (open) {
-        val (h, m) = shown.split(":").map { it.toInt() }
-        val state = rememberTimePickerState(h, m, is24Hour = true)
-        AlertDialog(
-            onDismissRequest = { open = false },
-            containerColor = c.card,
-            confirmButton = {
-                AccentButton("Set", { onChange("%02d:%02d".format(state.hour, state.minute)); open = false })
-            },
-            dismissButton = { TextButton({ open = false }) { Text("Cancel", color = c.subtext) } },
-            text = {
-                TimePicker(
-                    state,
-                    colors = TimePickerDefaults.colors(
-                        clockDialColor = c.chip, selectorColor = c.accent, timeSelectorSelectedContainerColor = c.accent,
-                        timeSelectorSelectedContentColor = c.onAccent, clockDialSelectedContentColor = c.onAccent,
-                    ),
-                )
-            },
-        )
-    }
-}
-
 /** A date, such as a birthday. Saved as 1998-04-21. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -226,17 +191,114 @@ fun DateAnswer(value: String?, placeholder: String, onChange: (String?) -> Unit)
 /** A slider for an amount such as hours, showing the value as words. */
 @Composable
 fun AmountSlider(value: Float, range: ClosedFloatingPointRange<Float>, steps: Int, label: (Float) -> String, onChange: (Float) -> Unit) {
+    val step = (range.endInclusive - range.start) / (steps + 1)
+    ValueSlider(value, value, range, step, label, onChange)
+}
+
+/**
+ * The main way to answer "how much", "what time" and "how strongly": a big value on top and a
+ * slider under it, with small minus and plus buttons for fine tuning. [value] null means "not
+ * answered yet": the slider rests on [default] and the value shows faded until you move it.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ValueSlider(
+    value: Float?,
+    default: Float,
+    range: ClosedFloatingPointRange<Float>,
+    step: Float,
+    label: (Float) -> String,
+    onChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    detail: ((Float) -> String)? = null,
+    ends: Pair<String, String>? = null,
+    onClear: (() -> Unit)? = null,
+) {
     val c = Stratas.colors
-    Column {
-        Text(label(value), style = MaterialTheme.typography.headlineSmall, color = c.text)
-        Slider(
-            value = value,
-            onValueChange = onChange,
-            valueRange = range,
-            steps = steps,
-            colors = SliderDefaults.colors(thumbColor = c.accent, activeTrackColor = c.accent, inactiveTrackColor = c.chip, activeTickColor = c.onAccent.copy(alpha = 0.3f), inactiveTickColor = c.subtext.copy(alpha = 0.3f)),
+    val shown = (value ?: default).coerceIn(range)
+    fun snap(v: Float) = (range.start + Math.round((v - range.start) / step) * step).coerceIn(range)
+    val count = Math.round((range.endInclusive - range.start) / step)
+    Column(modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(label(shown), style = MaterialTheme.typography.headlineSmall, color = if (value == null) c.subtext.copy(alpha = 0.7f) else c.text)
+                val line = if (value == null) "Slide to answer" else detail?.invoke(shown)
+                if (line != null) Text(line, style = MaterialTheme.typography.bodySmall, color = c.subtext)
+            }
+            StepButton("−") { onChange(snap(shown - step)) }
+            Spacer(Modifier.width(8.dp))
+            StepButton("+") { onChange(snap(shown + step)) }
+        }
+        val thumbColor = if (value == null) c.subtext else c.accent
+        val colors = SliderDefaults.colors(
+            thumbColor = thumbColor,
+            activeTrackColor = if (value == null) c.subtext.copy(alpha = 0.5f) else c.accent,
+            inactiveTrackColor = c.chip,
+            activeTickColor = c.onAccent.copy(alpha = 0.35f),
+            inactiveTickColor = c.subtext.copy(alpha = 0.35f),
         )
+        val steps = if (count <= 12) count - 1 else 0 // tick marks only when there are few stops
+        val state = remember(range, steps) { SliderState(shown, steps, range) }
+        SideEffect { if (state.value != shown) state.value = shown }
+        Slider(
+            state = state,
+            onValueChange = { onChange(snap(it)) },
+            colors = colors,
+            interactionSource = remember { MutableInteractionSource() },
+            // A soft round knob, to match the rounded cards.
+            thumb = {
+                Box(
+                    Modifier.size(26.dp).clip(RoundedCornerShape(50)).background(thumbColor)
+                        .border(4.dp, c.card, RoundedCornerShape(50)),
+                )
+            },
+            track = { SliderDefaults.Track(sliderState = it, colors = colors, thumbTrackGapSize = 0.dp) },
+        )
+        if (ends != null || (onClear != null && value != null)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(ends?.first ?: "", style = MaterialTheme.typography.bodySmall, color = c.subtext, modifier = Modifier.weight(1f))
+                if (onClear != null && value != null) {
+                    Text(
+                        "Clear",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = c.accent,
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClear).padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                }
+                Text(ends?.second ?: "", style = MaterialTheme.typography.bodySmall, color = c.subtext, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+            }
+        }
     }
+}
+
+@Composable
+private fun StepButton(text: String, onClick: () -> Unit) {
+    val c = Stratas.colors
+    Box(
+        Modifier.size(38.dp).clip(RoundedCornerShape(50)).background(c.chip).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, style = MaterialTheme.typography.titleMedium, color = c.text) }
+}
+
+/** A time of day on a slider, in 15-minute steps. [from] and [to] are minutes and may pass midnight (like 20:00 to 03:00). */
+@Composable
+fun TimeSlider(value: String?, default: String, from: Int, to: Int, onChange: (String) -> Unit, detail: ((String) -> String)? = null) {
+    fun toMin(t: String): Int {
+        val (h, m) = t.split(":").map { it.toInt() }
+        val v = h * 60 + m
+        return if (v < from) v + 1440 else v
+    }
+    fun fmt(v: Float): String { val m = Math.round(v).mod(1440); return "%02d:%02d".format(m / 60, m % 60) }
+    ValueSlider(
+        value = value?.let { toMin(it).toFloat() },
+        default = toMin(default).toFloat(),
+        range = from.toFloat()..to.toFloat(),
+        step = 15f,
+        label = ::fmt,
+        onChange = { onChange(fmt(it)) },
+        detail = detail?.let { d -> { v: Float -> d(fmt(v)) } },
+        ends = fmt(from.toFloat()) to fmt(to.toFloat()),
+    )
 }
 
 /** A big tile for choosing a part of life to cover. */
@@ -247,6 +309,7 @@ fun AreaTile(icon: ImageVector, title: String, line: String, selected: Boolean, 
     val border by animateColorAsState(if (selected) c.accent else c.line, tween(200), label = "tileBorder")
     Column(
         modifier
+            .fillMaxHeight()
             .clip(RoundedCornerShape(24.dp))
             .background(bg)
             .border(if (selected) 2.dp else 1.dp, border, RoundedCornerShape(24.dp))
