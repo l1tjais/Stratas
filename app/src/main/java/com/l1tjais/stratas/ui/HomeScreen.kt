@@ -51,6 +51,7 @@ import java.time.LocalTime
 fun HomeScreen(
     updateState: UpdateState,
     onCheckForUpdates: () -> Unit,
+    onUpdate: () -> Unit,
     onAllowInstalls: () -> Unit,
     onShowWhatsNew: () -> Unit,
 ) {
@@ -103,7 +104,7 @@ fun HomeScreen(
         Spacer(Modifier.weight(1f))
         Spacer(Modifier.height(32.dp))
 
-        UpdateCard(updateState, onCheckForUpdates, onAllowInstalls)
+        UpdateCard(updateState, onCheckForUpdates, onUpdate, onAllowInstalls)
 
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -119,7 +120,7 @@ fun HomeScreen(
 }
 
 @Composable
-private fun UpdateCard(state: UpdateState, onCheck: () -> Unit, onAllow: () -> Unit) {
+private fun UpdateCard(state: UpdateState, onCheck: () -> Unit, onUpdate: () -> Unit, onAllow: () -> Unit) {
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
         modifier = Modifier.fillMaxWidth(),
@@ -134,12 +135,17 @@ private fun UpdateCard(state: UpdateState, onCheck: () -> Unit, onAllow: () -> U
                 when (s) {
                     UpdateState.Idle, UpdateState.UpToDate -> StatusRow(
                         icon = { Icon(Icons.Outlined.CheckCircle, null, tint = MaterialTheme.colorScheme.primary) },
-                        title = if (s == UpdateState.UpToDate) "You're on the newest version" else "Updates are automatic",
+                        title = if (s == UpdateState.UpToDate) "You're on the newest version" else "Looking for updates",
                         action = { TextButton(onClick = onCheck) { Text("Check now") } },
                     )
                     UpdateState.Checking -> StatusRow(
                         icon = { CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) },
                         title = "Looking for a new version…",
+                    )
+                    is UpdateState.Available -> StatusRow(
+                        icon = { Icon(Icons.Outlined.SystemUpdate, null, tint = MaterialTheme.colorScheme.secondary) },
+                        title = "Version ${s.release.versionName} is ready",
+                        action = { FilledTonalButton(onClick = onUpdate) { Text("Update") } },
                     )
                     is UpdateState.Downloading -> {
                         StatusRow(

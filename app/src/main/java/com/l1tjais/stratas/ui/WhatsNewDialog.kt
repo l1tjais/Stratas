@@ -15,7 +15,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.l1tjais.stratas.BuildConfig
 
-/** Shows the plain-English notes for this version. Lines starting with "#" are headings, "-" are bullets. */
+/** Shows the plain-English notes for this version after an update. */
 @Composable
 fun WhatsNewDialog(notes: String, onDismiss: () -> Unit) {
     AlertDialog(
@@ -24,22 +24,7 @@ fun WhatsNewDialog(notes: String, onDismiss: () -> Unit) {
         title = { Text("What's new in ${BuildConfig.VERSION_NAME}") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                notes.lines().map { it.trim() }.filter { it.isNotEmpty() }.forEach { line ->
-                    when {
-                        line.startsWith("#") -> {
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                line.trimStart('#', ' '),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                        line.startsWith("-") || line.startsWith("*") ->
-                            Text("•  " + line.drop(1).trim(), style = MaterialTheme.typography.bodyMedium)
-                        else -> Text(line, style = MaterialTheme.typography.bodyMedium)
-                    }
-                    Spacer(Modifier.height(4.dp))
-                }
+                NotesText(notes)
             }
         },
     )

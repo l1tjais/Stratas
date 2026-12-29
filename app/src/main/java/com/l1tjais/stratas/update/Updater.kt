@@ -32,6 +32,8 @@ sealed interface UpdateState {
     data object Idle : UpdateState
     data object Checking : UpdateState
     data object UpToDate : UpdateState
+    /** A newer version is out and (usually) already downloaded. Waiting for you to tap Update. */
+    data class Available(val release: Release) : UpdateState
     data class Downloading(val release: Release, val progress: Float) : UpdateState
     /** Android needs a one-time "allow installs from Stratas" switch before we can update. */
     data class NeedsPermission(val release: Release) : UpdateState
@@ -40,8 +42,8 @@ sealed interface UpdateState {
 }
 
 /**
- * Checks GitHub for a newer version, downloads it and installs it over the current app.
- * After the first in-app update, Android usually lets later updates install with no taps at all.
+ * Checks GitHub for a newer version and downloads it ahead of time. The app reminds you that an
+ * update is ready; tapping Update installs it over the current app.
  */
 object Updater {
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
@@ -50,25 +52,49 @@ object Updater {
 
     internal fun setState(s: UpdateState) { _state.value = s }
 
-    /** Finds, downloads and installs an update if there is one. Safe to call often. */
-    suspend fun checkAndInstall(context: Context, background: Boolean = false) {
-        if (!lock.tryLock()) return
+    /**
+     * Looks for a newer version. If there is one, downloads it (when [download] is true) and
+     * shows it as Available, so the app can remind you. Safe to call often.
+     */
+    suspend fun check(context: Context, background: Boolean = false, download: Boolean = true): Release? {
+        if (!lock.tryLock()) return null
         try {
-            if (!background) setState(UpdateState.Checking)
+            val current = state.value
+            if (!background && current !is UpdateState.Available) setState(UpdateState.Checking)
             val release = try {
                 fetchLatest()
             } catch (e: Exception) {
-                if (!background) setState(UpdateState.Failed("Couldn't reach the update server. Check your internet."))
-                return
+                if (!background && current !is UpdateState.Available) {
+                    setState(UpdateState.Failed("Couldn't reach the update server. Check your internet."))
+                }
+                return null
             }
             if (release == null || release.versionCode <= BuildConfig.VERSION_CODE) {
                 if (!background) setState(UpdateState.UpToDate)
-                return
+                return null
             }
+            if (download) {
+                try {
+                    download(context, release, showProgress = false)
+                } catch (_: Exception) {
+                    // Not a problem: it downloads again when you tap Update.
+                }
+            }
+            setState(UpdateState.Available(release))
+            return release
+        } finally {
+            lock.unlock()
+        }
+    }
+
+    /** Called when you tap Update: finishes the download if needed, then installs. */
+    suspend fun installUpdate(context: Context, release: Release) {
+        if (!lock.tryLock()) return
+        try {
             val apk = try {
-                download(context, release)
+                download(context, release, showProgress = true)
             } catch (e: Exception) {
-                setState(UpdateState.Failed("The download didn't finish. It will try again."))
+                setState(UpdateState.Failed("The download didn't finish. Try again."))
                 return
             }
             if (!context.packageManager.canRequestPackageInstalls()) {
@@ -122,13 +148,14 @@ object Updater {
         }
     }
 
-    private suspend fun download(context: Context, release: Release): File = withContext(Dispatchers.IO) {
+    private suspend fun download(context: Context, release: Release, showProgress: Boolean): File = withContext(Dispatchers.IO) {
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
         val target = File(dir, "stratas-${release.versionCode}.apk")
         if (target.exists() && target.length() == release.apkSize) return@withContext target
         dir.listFiles()?.forEach { it.delete() }
         val part = File(dir, "download.part")
-        setState(UpdateState.Downloading(release, 0f))
+        val report = { p: Float -> if (showProgress) setState(UpdateState.Downloading(release, p)) }
+        report(0f)
         val conn = (URL(release.apkUrl).openConnection() as HttpURLConnection).apply {
             instanceFollowRedirects = true
             connectTimeout = 15_000
@@ -149,7 +176,7 @@ object Updater {
                         val p = if (total > 0) done.toFloat() / total else 0f
                         if (p - lastReported >= 0.01f) {
                             lastReported = p
-                            setState(UpdateState.Downloading(release, p))
+                            report(p)
                         }
                     }
                 }

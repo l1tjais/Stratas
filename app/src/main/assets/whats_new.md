@@ -1,4 +1,4 @@
-# Welcome to Stratas
-- This is the very first version. It's a home for your whole life, built step by step.
-- The app keeps itself up to date. When a new version is out, it downloads it and installs it for you.
-- After each update, you'll see a short note like this one about what changed.
+# Update reminders
+- When a new version is out, Stratas now tells you as soon as you open it, with what's new and an Update now button.
+- Not ready? Tap Later and the Update button waits for you on the home screen.
+- New versions download quietly in the background on Wi-Fi, so updating is quick.

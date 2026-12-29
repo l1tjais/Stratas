@@ -17,7 +17,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.l1tjais.stratas.ui.HomeScreen
 import com.l1tjais.stratas.ui.StratasTheme
+import com.l1tjais.stratas.ui.UpdateDialog
 import com.l1tjais.stratas.ui.WhatsNewDialog
+import com.l1tjais.stratas.update.Release
 import com.l1tjais.stratas.update.UpdateState
 import com.l1tjais.stratas.update.Updater
 import kotlinx.coroutines.launch
@@ -35,13 +37,24 @@ class MainActivity : ComponentActivity() {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     val state by Updater.state.collectAsStateWithLifecycle()
                     var showNotes by remember { mutableStateOf(showAfterUpdate) }
+                    // The reminder pops up once per app open; "Later" hides it until next time.
+                    var dismissedFor by remember { mutableStateOf<Int?>(null) }
+                    val available = (state as? UpdateState.Available)?.release
                     HomeScreen(
                         updateState = state,
                         onCheckForUpdates = { checkForUpdates() },
+                        onUpdate = { available?.let { install(it) } },
                         onAllowInstalls = { Updater.openInstallPermissionSettings(this) },
                         onShowWhatsNew = { showNotes = true },
                     )
                     if (showNotes) WhatsNewDialog(notes) { showNotes = false }
+                    if (available != null && !showNotes && dismissedFor != available.versionCode) {
+                        UpdateDialog(
+                            release = available,
+                            onUpdate = { dismissedFor = available.versionCode; install(available) },
+                            onLater = { dismissedFor = available.versionCode },
+                        )
+                    }
                 }
             }
         }
@@ -50,12 +63,21 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         // Every time the app opens (or you come back from the "allow updates" screen), look for a new version.
-        val s = Updater.state.value
-        if (s !is UpdateState.Downloading && s !is UpdateState.Installing) checkForUpdates()
+        when (val s = Updater.state.value) {
+            is UpdateState.Downloading, is UpdateState.Installing -> Unit
+            // Back from the "allow updates" screen: carry on with the update.
+            is UpdateState.NeedsPermission ->
+                if (packageManager.canRequestPackageInstalls()) install(s.release) else checkForUpdates()
+            else -> checkForUpdates()
+        }
     }
 
     private fun checkForUpdates() {
-        lifecycleScope.launch { Updater.checkAndInstall(applicationContext) }
+        lifecycleScope.launch { Updater.check(applicationContext) }
+    }
+
+    private fun install(release: Release) {
+        lifecycleScope.launch { Updater.installUpdate(applicationContext, release) }
     }
 
     /** True right after an update, so you see what changed. Not on the very first install. */

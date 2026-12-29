@@ -10,10 +10,10 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import java.util.concurrent.TimeUnit
 
-/** Looks for updates in the background, so the newest version is usually already there. */
+/** Looks for updates in the background and downloads them, so updating is instant when you tap Update. */
 class UpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
-        Updater.checkAndInstall(applicationContext, background = true)
+        Updater.check(applicationContext, background = true)
         return Result.success()
     }
 
