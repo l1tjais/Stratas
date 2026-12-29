@@ -67,6 +67,7 @@ import com.l1tjais.stratas.ui.AccentButton
 import com.l1tjais.stratas.ui.SectionLabel
 import com.l1tjais.stratas.ui.Stratas
 import com.l1tjais.stratas.ui.duration
+import com.l1tjais.stratas.ui.progress.GoalsBody
 import com.l1tjais.stratas.ui.setup.TextAnswer
 import com.l1tjais.stratas.ui.setup.metric
 import java.time.LocalDate
@@ -119,6 +120,7 @@ fun ColumnScope.CardBody(kind: CardKind, wide: Boolean) {
         CardKind.ScreenTime -> ScreenTimeBody(wide)
         CardKind.Instead -> InsteadBody(wide)
         CardKind.Goal -> GoalBody(wide)
+        CardKind.Goals -> GoalsBody(wide)
         CardKind.Learning -> LearningBody(wide)
         CardKind.Habits -> HabitsBody(wide)
         CardKind.Water -> WaterBody(wide)
@@ -132,7 +134,7 @@ fun ColumnScope.CardBody(kind: CardKind, wide: Boolean) {
 
 /** Where a tap on the whole card goes, if anywhere. */
 fun CardKind.tapTarget(): Tab? = when (this) {
-    CardKind.Learning, CardKind.ScreenTime -> Tab.Progress
+    CardKind.Learning, CardKind.ScreenTime, CardKind.Goals -> Tab.Progress
     else -> null
 }
 

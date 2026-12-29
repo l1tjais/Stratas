@@ -225,7 +225,7 @@ fun CardGrid(cards: List<Placed>) {
 
 private enum class NowKind { Late, One, OverGoal, Birthday, OneDone, Pick }
 
-private class Now(val kind: NowKind, val label: String, val icon: ImageVector, val title: String, val line: String?)
+private class Now(val kind: NowKind, val label: String, val icon: ImageVector, val title: String, val line: String?, val step: Pair<com.l1tjais.stratas.data.Goal, com.l1tjais.stratas.data.Step>? = null)
 
 /** Picks the one thing that matters right now, from your answers, your day and your phone time. */
 @Composable
@@ -241,6 +241,7 @@ private fun rememberNow(): Now {
     val todayMs = env.insights?.today?.screenMs
     val goalMs = a.float(Q.SCREEN_GOAL)?.let { (it * 3_600_000).toLong() }
     val bday = nextBirthday(a)?.takeIf { it.inDays == 0L && d.text("bday_seen") != it.name }
+    val goals = com.l1tjais.stratas.data.Goals.get(androidx.compose.ui.platform.LocalContext.current)
     val instead = a.list(Q.INSTEAD).let { if (it.isEmpty()) null else it[(LocalDate.now().dayOfYear + (d.int("instead") ?: 0)) % it.size] }
     return when {
         isLate(now, wake, sleep) -> Now(NowKind.Late, "Bedtime", Icons.Outlined.Bedtime, "It's past your bedtime", "Sleep beats scrolling. Everything will still be here tomorrow.")
@@ -251,7 +252,10 @@ private fun rememberNow(): Now {
             "${duration(todayMs)} so far." + (instead?.let { " Maybe ${it.lowercase()} instead?" } ?: " Time to put it down."),
         )
         one != null -> Now(NowKind.OneDone, "Your one thing", Icons.Outlined.CheckCircle, "Done: $one", "That was the big one. The rest is a bonus.")
-        else -> Now(NowKind.Pick, "Right now", Icons.Outlined.WbTwilight, "What's the one thing that matters today?", "Pick one. Stratas keeps it here until it's done.")
+        else -> goals.nextSteps().firstOrNull()?.let { step ->
+            // A goal's next step is the natural one thing for today.
+            Now(NowKind.Pick, "Your next step", Icons.Outlined.Flag, step.second.text, "Toward “${step.first.title}”. Make it your one thing today?", step)
+        } ?: Now(NowKind.Pick, "Right now", Icons.Outlined.WbTwilight, "What's the one thing that matters today?", "Pick one. Stratas keeps it here until it's done.")
     }
 }
 
@@ -273,6 +277,7 @@ private fun HeroCard(hero: Hero, phase: SkyPhase) {
     val ink = if (light) Color(0xFF33292B) else Color(0xFFFFF7F0)
     val soft = ink.copy(alpha = 0.78f)
     val now = rememberNow()
+    val goals = com.l1tjais.stratas.data.Goals.get(androidx.compose.ui.platform.LocalContext.current)
     var picking by remember { mutableStateOf(false) }
 
     Column(
@@ -297,15 +302,18 @@ private fun HeroCard(hero: Hero, phase: SkyPhase) {
                 NowKind.Late -> HeroButton("Good night", ink, from, env.close)
                 NowKind.Birthday -> HeroButton("Done", ink, from) { d.put("bday_seen", nextBirthday(env.answers)?.name) }
                 NowKind.One -> {
-                    HeroButton("Done", ink, from) { d.put(Days.ONE_DONE, "yes") }
+                    HeroButton("Done", ink, from) { d.put(Days.ONE_DONE, "yes"); com.l1tjais.stratas.ui.progress.oneThingDone(goals, d, true) }
                     HeroGhost("Change", ink) { picking = true }
                 }
                 NowKind.OverGoal -> HeroButton("Put the phone down", ink, from, env.close)
                 NowKind.OneDone -> {
                     HeroButton("Put the phone down", ink, from, env.close)
-                    HeroGhost("Undo", ink) { d.put(Days.ONE_DONE, null) }
+                    HeroGhost("Undo", ink) { d.put(Days.ONE_DONE, null); com.l1tjais.stratas.ui.progress.oneThingDone(goals, d, false) }
                 }
-                NowKind.Pick -> HeroButton("Pick it", ink, from) { picking = true }
+                NowKind.Pick -> if (now.step != null) {
+                    HeroButton("Do this today", ink, from) { com.l1tjais.stratas.ui.progress.makeOneThing(d, now.step.first, now.step.second) }
+                    HeroGhost("Other", ink) { picking = true }
+                } else HeroButton("Pick it", ink, from) { picking = true }
             }
         }
         Spacer(Modifier.height(18.dp))
@@ -313,10 +321,10 @@ private fun HeroCard(hero: Hero, phase: SkyPhase) {
     }
     if (picking) {
         val a = env.answers
-        val ideas = (d.plans().mapNotNull { it["text"] } + a.list(Q.HABITS_BUILD) + a.list(Q.INSTEAD)).distinct()
+        val ideas = (goals.nextSteps().map { it.second.text } + d.plans().mapNotNull { it["text"] } + a.list(Q.HABITS_BUILD) + a.list(Q.INSTEAD)).distinct()
         TextDialog("Your one thing today", "Like: go for a run, finish the report", d.text(Days.ONE), ideas) { t ->
             picking = false
-            if (t != null) { d.put(Days.ONE, t); d.put(Days.ONE_DONE, null) }
+            if (t != null) { d.put(Days.ONE, t); d.put(Days.ONE_DONE, null); com.l1tjais.stratas.ui.progress.linkOneThing(goals, d, t) }
         }
     }
 }

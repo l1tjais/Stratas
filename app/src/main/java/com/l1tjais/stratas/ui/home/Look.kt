@@ -11,6 +11,7 @@ import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.SelfImprovement
+import androidx.compose.material.icons.outlined.TrendingUp
 import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
@@ -54,6 +55,7 @@ enum class CardKind(val title: String, val icon: ImageVector, val area: Area?, v
     ScreenTime("Screen time", Icons.Outlined.PhoneAndroid, null, Tint.Gold, "Today against your goal"),
     Instead("Instead of scrolling", Icons.Outlined.Park, null, Tint.Sage, "Something you'd rather do"),
     Goal("Your 3 months", Icons.Outlined.Flag, null, Tint.Lavender, "Where you're heading, and why"),
+    Goals("Goals", Icons.Outlined.TrendingUp, null, Tint.Lavender, "How far along, and the next step"),
     Learning("What I'm learning", Icons.Outlined.Insights, null, Tint.Sky, "Your busiest hour and biggest pull"),
     Habits("Habits", Icons.Outlined.Repeat, Area.Habits, Tint.Coral, "Tick off today's habits"),
     Water("Water", Icons.Outlined.WaterDrop, Area.Health, Tint.Sky, "Glasses today"),
@@ -96,7 +98,7 @@ fun defaultCards(a: Answers): List<Placed> {
         a.list(Q.INSTEAD).isNotEmpty() -> CardKind.Instead
         else -> CardKind.entries.firstOrNull { it.area != null && it.available(a) } ?: CardKind.Goal
     }
-    return listOf(Placed(CardKind.ScreenTime, false, CardKind.ScreenTime.tint), Placed(focus, false, focus.tint))
+    return listOf(Placed(CardKind.ScreenTime, false, CardKind.ScreenTime.tint), Placed(focus, false, focus.tint), Placed(CardKind.Goals, true, CardKind.Goals.tint))
 }
 
 fun Board.accent(): Tint? = Tint.entries.firstOrNull { it.name == this[Board.ACCENT] }

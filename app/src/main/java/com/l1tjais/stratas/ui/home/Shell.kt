@@ -146,7 +146,7 @@ fun MainShell(updateState: UpdateState, actions: ShellActions, phase: SkyPhase =
                     when (t) {
                         Tab.Today -> TodayScreen(board, phase, editing) { editing = it }
                         Tab.Life -> LifePage(board, phase)
-                        Tab.Progress -> ProgressPage(board, phase)
+                        Tab.Progress -> com.l1tjais.stratas.ui.progress.ProgressTab(board, phase) { WeekCard() }
                         Tab.You -> YouPage(board, phase, updateState, actions) { editing = true; tabName = Tab.Today.name }
                         else -> AreaPage(t, board, phase)
                     }
@@ -318,8 +318,12 @@ private fun QuickAdd(onClose: () -> Unit) {
         }
     }
     when (dialog) {
-        "one" -> TextDialog("Your one thing today", "Like: go for a run", d.text(Days.ONE), (a.list(Q.HABITS_BUILD) + a.list(Q.INSTEAD)).distinct()) { t ->
-            if (t != null) { d.put(Days.ONE, t); d.put(Days.ONE_DONE, null); onClose() }
+        "one" -> TextDialog("Your one thing today", "Like: go for a run", d.text(Days.ONE), (com.l1tjais.stratas.ui.progress.rememberNextStepTexts() + a.list(Q.HABITS_BUILD) + a.list(Q.INSTEAD)).distinct()) { t ->
+            if (t != null) {
+                d.put(Days.ONE, t); d.put(Days.ONE_DONE, null)
+                com.l1tjais.stratas.ui.progress.linkOneThing(com.l1tjais.stratas.data.Goals.get(context), d, t)
+                onClose()
+            }
             dialog = null
         }
         "plan" -> TextDialog("A plan for today", "Like: call mum, gym at 6") { t ->
@@ -358,7 +362,7 @@ private fun LifePage(board: Board, phase: SkyPhase) {
     SkyPage(board, phase, null, "Your life") {
         Group(null, listOf(CardKind.ScreenTime, CardKind.Instead, CardKind.Learning))
         Area.entries.filter { a.hasArea(it) }.forEach { area -> Group(area.title, CardKind.entries.filter { it.area == area }) }
-        Group("Where you're heading", listOf(CardKind.Goal))
+        Group("Where you're heading", listOf(CardKind.Goals, CardKind.Goal))
     }
 }
 
@@ -389,17 +393,8 @@ private fun AreaPage(tab: Tab, board: Board, phase: SkyPhase) {
     }
 }
 
-/** Your week at a glance, then what Stratas learned about your phone time. */
 @Composable
-private fun ProgressPage(board: Board, phase: SkyPhase) {
-    SkyPage(board, phase, null, "Progress") {
-        WeekCard()
-        InsightsBody()
-    }
-}
-
-@Composable
-private fun WeekCard() {
+internal fun WeekCard() {
     val env = LocalEnv.current
     val c = Stratas.colors
     val a = env.answers
