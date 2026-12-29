@@ -84,6 +84,8 @@ import com.l1tjais.stratas.ui.SoftButton
 import com.l1tjais.stratas.ui.Stratas
 import com.l1tjais.stratas.ui.StratasCard
 import com.l1tjais.stratas.ui.duration
+import com.l1tjais.stratas.ui.setup.Area
+import com.l1tjais.stratas.ui.setup.hasArea
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalTime
@@ -115,13 +117,14 @@ fun TodayScreen(board: Board, phase: SkyPhase, editing: Boolean, onEditing: (Boo
     ) {
         AnimatedContent(editing, transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(tween(200)) }, label = "edit") { edit ->
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                val cards = board.cards(env.answers)
                 if (edit) {
                     EditCards(board) { onEditing(false) }
                 } else {
                     AnimatedVisibility(visible, enter = fadeIn(tween(700)) + slideInVertically(tween(700)) { it / 6 }) {
-                        HeroCard(board.hero(), phase)
+                        HeroCard(board.hero(), phase, cards.none { it.kind == CardKind.Day })
                     }
-                    CardGrid(board.cards(env.answers))
+                    CardGrid(cards)
                     Spacer(Modifier.height(4.dp))
                     Text("That's all for now.", style = MaterialTheme.typography.bodyMedium, color = c.subtext, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                 }
@@ -158,7 +161,20 @@ fun SkyPage(
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().background(c.background).verticalScroll(scroll)) {
         Box {
-            if (skyDp > 0) SkyScene(phase, c.background, Modifier.fillMaxWidth().height(skyDp.dp + topInset))
+            if (skyDp > 0) {
+                val env = LocalEnv.current
+                val context = androidx.compose.ui.platform.LocalContext.current
+                // Tap the sky to hear what grew there and why.
+                SkyScene(
+                    phase,
+                    c.background,
+                    Modifier.fillMaxWidth().height(skyDp.dp + topInset).clickable(
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = null,
+                    ) { android.widget.Toast.makeText(context, skyStory(env.answers, env.days, env.insights), android.widget.Toast.LENGTH_LONG).show() },
+                    life = skyLife(env.answers, env.days, env.insights),
+                )
+            }
             Column(
                 Modifier
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
@@ -208,9 +224,11 @@ fun CardGrid(cards: List<Placed>) {
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         rows.forEach { row ->
-            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            // Side-by-side cards share one height; a card alone just takes the height it needs.
+            val pair = row.size == 2
+            Row(Modifier.fillMaxWidth().then(if (pair) Modifier.height(IntrinsicSize.Min) else Modifier), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 row.forEach { p ->
-                    DashCard(p.kind, p.tint, Modifier.weight(1f).fillMaxHeight(), onClick = p.kind.tapTarget()?.let { t -> { env.openTab(t) } }) {
+                    DashCard(p.kind, p.tint, Modifier.weight(1f).then(if (pair) Modifier.fillMaxHeight() else Modifier), onClick = p.kind.tapTarget()?.let { t -> { env.openTab(t) } }) {
                         CardBody(p.kind, p.wide)
                     }
                 }
@@ -223,7 +241,7 @@ fun CardGrid(cards: List<Placed>) {
 
 // ---------- The main card ----------
 
-private enum class NowKind { Late, One, OverGoal, Birthday, OneDone, Pick }
+private enum class NowKind { Late, Morning, One, OverGoal, Evening, Wrapped, Birthday, OneDone, Pick }
 
 private class Now(val kind: NowKind, val label: String, val icon: ImageVector, val title: String, val line: String?)
 
@@ -245,11 +263,20 @@ private fun rememberNow(): Now {
     return when {
         isLate(now, wake, sleep) -> Now(NowKind.Late, "Bedtime", Icons.Outlined.Bedtime, "It's past your bedtime", "Sleep beats scrolling. Everything will still be here tomorrow.")
         bday != null -> Now(NowKind.Birthday, "Today", Icons.Outlined.Cake, "It's ${bday.name}'s birthday", "Call them, or send a message from the heart.")
+        morningDue(a, d, now) -> Now(
+            NowKind.Morning, "Good morning", Icons.Outlined.WbTwilight, "Plan your day in 30 seconds",
+            "How you slept and your one thing" + (if (a.hasArea(Area.Plans)) ", plus anything else on today." else "."),
+        )
+        eveningDue(a, d, now) -> Now(NowKind.Evening, "This evening", Icons.Outlined.Bedtime, "How did today go?", "A 30-second look back before bed.")
         one != null && !oneDone -> Now(NowKind.One, "Your one thing", Icons.Outlined.Flag, one, "Do this and today counts.")
         todayMs != null && goalMs != null && todayMs > goalMs -> Now(
             NowKind.OverGoal, "Phone time", Icons.Outlined.PhoneAndroid, "You've hit today's phone goal",
             "${duration(todayMs)} so far." + (instead?.let { " Maybe ${it.lowercase()} instead?" } ?: " Time to put it down."),
         )
+        d.text(Days.EVENING) == "done" -> {
+            val did = doneThings(a, d, env.insights, LocalDate.now()).size
+            Now(NowKind.Wrapped, "Today", Icons.Outlined.CheckCircle, "Today's wrapped up", (if (did > 0) "You did $did ${if (did == 1) "thing" else "things"} today, and your sky shows it. " else "") + "Rest well.")
+        }
         one != null -> Now(NowKind.OneDone, "Your one thing", Icons.Outlined.CheckCircle, "Done: $one", "That was the big one. The rest is a bonus.")
         else -> Now(NowKind.Pick, "Right now", Icons.Outlined.WbTwilight, "What's the one thing that matters today?", "Pick one. Stratas keeps it here until it's done.")
     }
@@ -265,7 +292,7 @@ fun isLate(now: LocalTime, wake: LocalTime, sleep: LocalTime): Boolean {
 }
 
 @Composable
-private fun HeroCard(hero: Hero, phase: SkyPhase) {
+private fun HeroCard(hero: Hero, phase: SkyPhase, showDayLine: Boolean) {
     val env = LocalEnv.current
     val d = env.days
     val (from, to) = hero.colors(phase)
@@ -274,6 +301,7 @@ private fun HeroCard(hero: Hero, phase: SkyPhase) {
     val soft = ink.copy(alpha = 0.78f)
     val now = rememberNow()
     var picking by remember { mutableStateOf(false) }
+    var moment by remember { mutableStateOf<Moment?>(null) }
 
     Column(
         Modifier
@@ -306,11 +334,24 @@ private fun HeroCard(hero: Hero, phase: SkyPhase) {
                     HeroGhost("Undo", ink) { d.put(Days.ONE_DONE, null) }
                 }
                 NowKind.Pick -> HeroButton("Pick it", ink, from) { picking = true }
+                NowKind.Morning -> {
+                    HeroButton("Start", ink, from) { moment = Moment.Morning }
+                    HeroGhost("Skip", ink) { d.put(Days.MORNING, "skipped") }
+                }
+                NowKind.Evening -> {
+                    HeroButton("Look back", ink, from) { moment = Moment.Evening }
+                    HeroGhost("Skip", ink) { d.put(Days.EVENING, "skipped") }
+                }
+                NowKind.Wrapped -> HeroButton("Put the phone down", ink, from, env.close)
             }
         }
-        Spacer(Modifier.height(18.dp))
-        DayLine(ink, soft)
+        // The day line moves into the "Your day" card when that card is on Today.
+        if (showDayLine) {
+            Spacer(Modifier.height(18.dp))
+            DayLine(ink, soft)
+        }
     }
+    moment?.let { m -> MomentSheet(m) { moment = null } }
     if (picking) {
         val a = env.answers
         val ideas = (d.plans().mapNotNull { it["text"] } + a.list(Q.HABITS_BUILD) + a.list(Q.INSTEAD)).distinct()

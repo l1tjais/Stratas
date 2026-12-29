@@ -100,6 +100,11 @@ class Days private constructor(context: Context) : KeyStore(context, "days") {
         const val PLANS = "plans"
         const val ONE = "one"
         const val ONE_DONE = "one_done"
+        const val MORNING = "morning"
+        const val EVENING = "evening"
+        const val SLEPT = "slept"
+        const val RATING = "rating"
+        const val GOOD = "good_thing"
 
         @Volatile private var instance: Days? = null
         fun get(context: Context): Days =
