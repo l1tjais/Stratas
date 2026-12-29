@@ -1,14 +1,14 @@
-# Health
-- A new Health page. Open it from any health card on Today, or add it as a tab on the You page, under Tabs.
-- Weight shows a calm trend line instead of each day's ups and downs, so a salty dinner never looks like failure. You see how fast it's moving, how far along you are, and roughly when you'd reach your goal.
-- Goals stay healthy: a goal weight can't go below a healthy weight for your height, the pace suggested is gentle, and Stratas tells you kindly if you're losing faster than is good for you.
-- Steps, sleep and water as three rings for today, and the last 7 days of sleep and steps as bars.
-- Food in two taps: which meal, and what kind (home-cooked, quick bite, takeaway...). Calories are off unless you turn them on, and Stratas never suggests a number.
-- Moving: log a workout in seconds, and get two short ideas each day that need no equipment and no screen.
-- Stratas can fill in your steps, sleep, weight and workouts by itself from Samsung Health and your watch. It only reads, it never writes, and everything stays on your phone. Everything works by hand too.
-- Don't want to see your weight? Hide it in Health settings and it disappears everywhere in Stratas.
-- New goals in Progress: steps a day, sleep a night, and workouts a week. They fill in by themselves.
-- Workouts show up in Your day, and habits like "Exercise" or "10k steps" tick themselves when you've done them.
-- Your sky grows a flower when you reach your steps, work out, or sleep enough.
-- New Steps and Sleep cards for Today. The morning moment shows how long you slept.
-- Stratas helps you notice how you're doing. It isn't medical advice.
+# People
+- A new People page. Open it from the People card on Today, or add it as a tab on the You page, under Tabs.
+- Each day it suggests one person to reach out to, with an easy way to do it: a call, a coffee, or a short hello. Tap Call and your phone app opens with their number ready. Tap "We talked" when you have, or "Not today" and it waits until tomorrow.
+- Add people in seconds, by hand or by picking one contact. Stratas only gets the name and number of the contact you pick, and never reads your other contacts, calls or messages.
+- For each person: how often you'd like to be in touch, when you last were, their birthday and other dates like an anniversary, and notes: gift ideas, things to ask about next time, things to remember.
+- Birthdays work without a year too. A 29 February birthday is marked on 28 February in other years.
+- Your partner gets a place of their own: how long you've been together, your next anniversary or plan, and ideas for time together that fit the season, the time you have and what you'd like to spend. Most cost little or nothing, and when today's money is used up, free ideas come first.
+- Plan time together with anyone: what, when, and a time if you like. It shows up in Your day.
+- Birthdays and dates show in Your day a few days ahead (a week ahead for your partner, so there's time for a gift), and on the day you can tick off that you wished them.
+- Today's main card can suggest who to say hello to, at a good moment: not at work and not late at night. You can turn this off in People settings.
+- A new kind of goal in Progress: keeping in touch, counted from the times you're in touch each week.
+- Being in touch with someone grows a flower in your sky, once per person per day.
+- Pause someone and Stratas stops bringing them up, quietly. Remove someone and everything about them is deleted.
+- No scores for people, no guilt about long gaps. Everything stays on this phone.

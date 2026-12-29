@@ -149,6 +149,8 @@ fun MainShell(updateState: UpdateState, actions: ShellActions, phase: SkyPhase =
     var moneySheet by remember { mutableStateOf<com.l1tjais.stratas.ui.money.MoneySheet?>(null) }
     var healthOpen by rememberSaveable { mutableStateOf(false) }
     var healthSheet by remember { mutableStateOf<com.l1tjais.stratas.ui.health.HealthSheet?>(null) }
+    var peopleOpen by rememberSaveable { mutableStateOf(false) }
+    var peopleSheet by remember { mutableStateOf<com.l1tjais.stratas.ui.people.PeopleSheet?>(null) }
     // Steps, sleep, weight and workouts from Samsung Health, each time Stratas comes back to the front.
     androidx.compose.runtime.LaunchedEffect(refresh) {
         if (answers.hasArea(Area.Health)) {
@@ -164,11 +166,12 @@ fun MainShell(updateState: UpdateState, actions: ShellActions, phase: SkyPhase =
         money.noticePlanChange(answers, days.today())
     }
     androidx.compose.runtime.LaunchedEffect(tab) { AppJournal.onScreen(tab.label) }
-    BackHandler(enabled = tab != Tab.Today || editing || dayOpen || moneyOpen || healthOpen) {
+    BackHandler(enabled = tab != Tab.Today || editing || dayOpen || moneyOpen || healthOpen || peopleOpen) {
         when {
             dayOpen -> dayOpen = false
             moneyOpen -> moneyOpen = false
             healthOpen -> healthOpen = false
+            peopleOpen -> peopleOpen = false
             editing -> editing = false
             else -> tabName = Tab.Today.name
         }
@@ -188,6 +191,7 @@ fun MainShell(updateState: UpdateState, actions: ShellActions, phase: SkyPhase =
             if (t == Tab.Day && Tab.Day !in tabs) dayOpen = true
             else if (t == Tab.Money && Tab.Money !in tabs) moneyOpen = true
             else if (t == Tab.Health && Tab.Health !in tabs) healthOpen = true
+            else if (t == Tab.People && Tab.People !in tabs) peopleOpen = true
             else tabName = t.name
         },
         close = { (context as? Activity)?.moveTaskToBack(true) },
@@ -195,6 +199,7 @@ fun MainShell(updateState: UpdateState, actions: ShellActions, phase: SkyPhase =
         openMoney = { moneySheet = it },
         money = money,
         openHealth = { healthSheet = it },
+        openPeople = { peopleSheet = it },
     )
     // Pages run all the way down behind the bar (it has rounded corners and a raised plus),
     // and leave room at their end so the last card can scroll clear of it.
@@ -202,7 +207,7 @@ fun MainShell(updateState: UpdateState, actions: ShellActions, phase: SkyPhase =
     CompositionLocalProvider(LocalEnv provides env, LocalBarSpace provides barSpace) {
         Box(Modifier.fillMaxSize().background(Stratas.colors.background)) {
             Box(Modifier.fillMaxSize()) {
-                val shown = if (dayOpen && tab != Tab.Day) Tab.Day else if (moneyOpen && tab != Tab.Money) Tab.Money else if (healthOpen && tab != Tab.Health) Tab.Health else tab
+                val shown = if (dayOpen && tab != Tab.Day) Tab.Day else if (moneyOpen && tab != Tab.Money) Tab.Money else if (healthOpen && tab != Tab.Health) Tab.Health else if (peopleOpen && tab != Tab.People) Tab.People else tab
                 AnimatedContent(shown, transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(180)) }, label = "tab") { t ->
                     when (t) {
                         Tab.Today -> TodayScreen(board, phase, editing) { editing = it }
@@ -212,17 +217,19 @@ fun MainShell(updateState: UpdateState, actions: ShellActions, phase: SkyPhase =
                         Tab.You -> YouPage(board, phase, updateState, actions) { editing = true; tabName = Tab.Today.name }
                         Tab.Money -> com.l1tjais.stratas.ui.money.MoneyPage(board, phase)
                         Tab.Health -> com.l1tjais.stratas.ui.health.HealthPage(board, phase)
+                        Tab.People -> com.l1tjais.stratas.ui.people.PeoplePage(board, phase)
                         else -> AreaPage(t, board, phase)
                     }
                 }
             }
             Box(Modifier.align(Alignment.BottomCenter)) {
-                BottomBar(tabs, tab, onTab = { tabName = it.name; dayOpen = false; moneyOpen = false; healthOpen = false; if (it != Tab.Today) editing = false }, onPlus = { adding = true })
+                BottomBar(tabs, tab, onTab = { tabName = it.name; dayOpen = false; moneyOpen = false; healthOpen = false; peopleOpen = false; if (it != Tab.Today) editing = false }, onPlus = { adding = true })
             }
         }
-        if (adding) QuickAdd({ adding = false }, { adding = false; healthSheet = it }) { adding = false; moneySheet = it }
+        if (adding) QuickAdd({ adding = false }, { adding = false; healthSheet = it }, { adding = false; peopleSheet = it }) { adding = false; moneySheet = it }
         moneySheet?.let { com.l1tjais.stratas.ui.money.MoneySheets(it) { s -> moneySheet = s } }
         healthSheet?.let { com.l1tjais.stratas.ui.health.HealthSheets(it, null) { s -> healthSheet = s } }
+        peopleSheet?.let { com.l1tjais.stratas.ui.people.PeopleSheets(it) { s -> peopleSheet = s } }
     }
 }
 
@@ -356,7 +363,7 @@ private fun TabItem(tab: Tab, selected: Boolean, modifier: Modifier, onClick: ()
 /** Quick things to log without hunting for them. Only what fits the parts of life you picked. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun QuickAdd(onClose: () -> Unit, onHealth: (com.l1tjais.stratas.ui.health.HealthSheet) -> Unit, onMoney: (com.l1tjais.stratas.ui.money.MoneySheet) -> Unit) {
+private fun QuickAdd(onClose: () -> Unit, onHealth: (com.l1tjais.stratas.ui.health.HealthSheet) -> Unit, onPeople: (com.l1tjais.stratas.ui.people.PeopleSheet) -> Unit, onMoney: (com.l1tjais.stratas.ui.money.MoneySheet) -> Unit) {
     val env = LocalEnv.current
     val c = Stratas.colors
     val context = LocalContext.current
@@ -373,6 +380,13 @@ private fun QuickAdd(onClose: () -> Unit, onHealth: (com.l1tjais.stratas.ui.heal
                 QuickRow(Icons.Outlined.Savings, Tint.Sage, "Money came in", "Sold something, a gift: spend it, save it, or both") { onMoney(com.l1tjais.stratas.ui.money.MoneySheet.In) }
             }
             QuickRow(Icons.Outlined.Flag, Tint.Lavender, "My one thing today", d.text(Days.ONE) ?: "The one thing that matters") { dialog = "one" }
+            if (a.hasArea(Area.People)) {
+                val circle = com.l1tjais.stratas.ui.people.rememberCircle()
+                if (circle.all().any { !it.paused }) {
+                    QuickRow(Icons.Outlined.People, Tint.Rose, "We were in touch", "A call, a message, meeting up: one tap") { onPeople(com.l1tjais.stratas.ui.people.PeopleSheet.Log()) }
+                    QuickRow(Icons.Outlined.EventNote, Tint.Rose, "Plan time together", "With who, what and when") { onPeople(com.l1tjais.stratas.ui.people.PeopleSheet.Plan()) }
+                } else QuickRow(Icons.Outlined.People, Tint.Rose, "Someone who matters", "Their birthday, and how often to say hello") { onPeople(com.l1tjais.stratas.ui.people.PeopleSheet.Add) }
+            }
             if (a.hasArea(Area.Plans) && d.plans().size < 3) QuickRow(Icons.Outlined.EventNote, Tint.Lavender, "A plan for today", "${d.plans().size} of 3 so far, with a time if you like") { dialog = "plan" }
             if (a.hasArea(Area.Health)) {
                 val hb = env.board

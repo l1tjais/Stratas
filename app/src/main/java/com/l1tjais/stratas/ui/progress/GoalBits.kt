@@ -102,6 +102,7 @@ val Goal.defaultTint get() = when (kind) {
     GoalKind.Walk -> Tint.Sky
     GoalKind.Sleep -> Tint.Lavender
     GoalKind.Moves -> Tint.Sage
+    GoalKind.Touch -> Tint.Rose
     GoalKind.Money -> Tint.Gold
     GoalKind.Habit -> Tint.Coral
     GoalKind.Number -> Tint.Sky

@@ -12,6 +12,7 @@ enum class GoalKind(val label: String, val line: String) {
     Walk("Steps a day", "Fills in from your steps, as a week's average"),
     Sleep("Sleep", "Fills in from your nights, as a week's average"),
     Moves("Workouts a week", "Counts your workouts over the last 7 days"),
+    Touch("Keeping in touch", "Counts the times you're in touch with people who matter, over 7 days"),
     Screen("Phone time", "Fills in by itself from your phone use"),
     Money("Saving money", "Fills in from Money as you put aside, or set it yourself"),
     Habit("A habit", "Counts the days you tick it off"),

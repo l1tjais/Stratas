@@ -1,5 +1,7 @@
 package com.l1tjais.stratas.widget
 
+import com.l1tjais.stratas.people.dayToday
+import com.l1tjais.stratas.people.markDay
 import android.app.ActivityOptions
 import android.app.AlarmManager
 import android.app.PendingIntent
@@ -57,7 +59,7 @@ class WidgetActions : BroadcastReceiver() {
             Action.Undo -> d.put(Days.ONE_DONE, null)
             Action.Water -> d.put(Days.WATER, (d.int(Days.WATER) ?: 0) + 1)
             Action.Habit -> intent.getStringExtra("habit")?.let { h -> if (h !in d.doneHabits()) d.toggleHabit(h) }
-            Action.BirthdaySeen -> d.put("bday_seen", com.l1tjais.stratas.ui.home.nextBirthday(Answers.get(context), d.today())?.name)
+            Action.BirthdaySeen -> com.l1tjais.stratas.data.Circle.get(context).let { c -> c.dayToday(d.today())?.let { e -> c.markDay(e, d.today()) } }
             else -> Unit
         }
         // A one thing that is a goal step gets ticked on the goal too.
@@ -89,7 +91,7 @@ object NowWidgets {
     /** Keeps the widgets in step with the app: whenever you change something in Stratas, they redraw. */
     fun watch(context: Context) {
         appContext = context.applicationContext
-        listOf("days", "answers").forEach {
+        listOf("days", "answers", "people").forEach {
             context.applicationContext.getSharedPreferences(it, Context.MODE_PRIVATE).registerOnSharedPreferenceChangeListener(listener)
         }
         // Also redraw once when Stratas starts, so an update's new look shows right away.

@@ -21,7 +21,14 @@ import kotlin.math.abs
  * Everything a goal needs to fill itself in: logged weights and habit ticks, phone time per day
  * (hours, full days only), and your units. Nothing here is ever made up: no data means no number.
  */
-class Sources(val days: Days, val answers: Answers, val screenHours: Map<LocalDate, Float>, val hideWeight: Boolean = false)
+class Sources(
+    val days: Days, val answers: Answers, val screenHours: Map<LocalDate, Float>, val hideWeight: Boolean = false,
+    val circle: com.l1tjais.stratas.data.Circle? = com.l1tjais.stratas.data.Circle.current,
+)
+
+/** Times in touch with people in the 7 days up to [until]: one per person per day. */
+fun Sources.recentTouches(until: LocalDate = days.today()): Float =
+    com.l1tjais.stratas.people.touchCount(circle?.all() ?: emptyList(), until.minusDays(6), until).toFloat()
 
 /** Average steps a day over the [n] full days before [until] that have steps. Needs at least 2 days. */
 fun Sources.recentSteps(n: Int = 7, until: LocalDate = days.today()): Float? =
@@ -68,6 +75,7 @@ fun Sources.read(g: Goal): Reading {
         GoalKind.Walk -> recentSteps()
         GoalKind.Sleep -> recentSleep()
         GoalKind.Moves -> recentMoves()
+        GoalKind.Touch -> recentTouches()
         GoalKind.Money, GoalKind.Number -> g.log.maxByOrNull { it.day }?.value
         GoalKind.Habit -> habitDays(g).toFloat()
         GoalKind.Steps -> g.steps.count { it.isDone }.toFloat()
@@ -142,6 +150,13 @@ fun Sources.series(g: Goal, span: Span, today: LocalDate = LocalDate.now()): Lis
             val n = ds.sumOf { days.moves(it).size }.toFloat()
             Point(p, if (span == Span.Weeks) n else n / (ds.size.coerceAtLeast(1) / 7f).coerceAtLeast(1f))
         }
+        // Times in touch a week: in months, the month's count shared over its weeks.
+        GoalKind.Touch -> periods.map { p ->
+            val to = minOf(end(p), today)
+            val n = com.l1tjais.stratas.people.touchCount(circle?.all() ?: emptyList(), p, to).toFloat()
+            val ds = dates(p, to).size
+            Point(p, if (span == Span.Weeks) n else n / (ds.coerceAtLeast(1) / 7f).coerceAtLeast(1f))
+        }
         GoalKind.Money, GoalKind.Number -> {
             val l = g.log.sortedBy { it.day }.map { it.day to it.value }
             periods.mapNotNull { p -> lastIn(l, p)?.let { Point(p, it) } }
@@ -169,6 +184,7 @@ fun Goal.show(v: Float, u: Units): String = when (kind) {
     GoalKind.Walk -> "${com.l1tjais.stratas.health.stepsWords(Math.round(v))} steps"
     GoalKind.Sleep -> hours(v)
     GoalKind.Moves -> num(v).let { "$it ${if (it == "1") "workout" else "workouts"}" }
+    GoalKind.Touch -> num(v).let { "$it ${if (it == "1") "time" else "times"}" }
     GoalKind.Money -> money(v, u.currency)
     GoalKind.Habit -> "${v.toInt()} ${if (v.toInt() == 1) "day" else "days"}"
     GoalKind.Number -> "${num(v)} ${unit.ifBlank { "" }}".trim()
@@ -198,6 +214,7 @@ fun Goal.left(r: Reading, u: Units): String? {
         GoalKind.Walk -> "${com.l1tjais.stratas.health.stepsWords(Math.round(gap))} more a day"
         GoalKind.Sleep -> "${hours(gap)} more a night"
         GoalKind.Moves -> "${num(gap)} more a week"
+        GoalKind.Touch -> "${num(gap)} more a week"
         GoalKind.Money -> "${money(gap, u.currency)} to go"
         GoalKind.Habit -> "${gap.toInt()} more ${if (gap.toInt() == 1) "day" else "days"}"
         GoalKind.Number -> "${num(gap)} more${if (unit.isNotBlank()) " $unit" else ""}"

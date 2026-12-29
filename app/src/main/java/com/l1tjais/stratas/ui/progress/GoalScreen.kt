@@ -238,6 +238,7 @@ private fun nowLine(g: Goal, has: Boolean) = when (g.kind) {
     GoalKind.Walk -> if (has) "A day, over the last week" else "Fills in after two days of steps"
     GoalKind.Sleep -> if (has) "A night, over the last week" else "Fills in after two nights of sleep"
     GoalKind.Moves -> "In the last 7 days"
+    GoalKind.Touch -> "In the last 7 days"
     GoalKind.Money -> if (g.from?.startsWith("debt:") == true) "Paid off so far" else "Put aside so far"
     GoalKind.Habit -> "Ticked off since you started"
     GoalKind.Number -> "So far"

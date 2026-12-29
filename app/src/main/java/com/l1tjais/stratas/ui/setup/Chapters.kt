@@ -1,5 +1,6 @@
 package com.l1tjais.stratas.ui.setup
 
+import com.l1tjais.stratas.ui.people.words
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -233,40 +234,43 @@ private fun WeightSlider(a: Answers, key: String, metric: Boolean, from: Float?)
 @Composable
 private fun PeopleChapter(a: Answers) {
     val c = Stratas.colors
-    val people = a.records(Q.PEOPLE)
-    Question("Who matters most to you?", "Partner, family, friends. Add as many as you like.") {
-        people.forEachIndexed { i, p ->
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val circle = remember { com.l1tjais.stratas.data.Circle.get(context) }
+    val people = circle.all()
+    Question("Who matters most to you?", "Partner, family, friends. Add as many as you like. You can add more, and their notes and dates, on the People page.") {
+        people.forEach { p ->
             Row(
                 Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(16.dp)).background(c.chip).padding(start = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
-                    Text(p["name"] ?: "", style = MaterialTheme.typography.titleSmall, color = c.text)
-                    Text(listOfNotNull(p["relation"], p["birthday"]?.let { "birthday $it" }).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = c.subtext)
+                    Text(p.name, style = MaterialTheme.typography.titleSmall, color = c.text)
+                    Text(listOfNotNull(p.relation?.label, p.birthday?.let { "birthday ${it.words()}" }).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = c.subtext)
                 }
-                IconButton({ a.setRecords(Q.PEOPLE, people.filterIndexed { j, _ -> j != i }) }) { Icon(Icons.Outlined.Close, "Remove", tint = c.subtext) }
+                IconButton({ circle.remove(p.id) }) { Icon(Icons.Outlined.Close, "Remove", tint = c.subtext) }
             }
         }
         var key by remember { mutableIntStateOf(0) }
         var name by remember { mutableStateOf("") }
+        var phone by remember { mutableStateOf<String?>(null) }
         var relation by remember { mutableStateOf<String?>(null) }
-        var birthday by remember { mutableStateOf<String?>(null) }
+        var birthday by remember { mutableStateOf<com.l1tjais.stratas.people.YearlyDate?>(null) }
+        val pick = com.l1tjais.stratas.ui.people.rememberContactPicker { n, ph -> if (!n.isNullOrBlank()) { name = n; key++ }; phone = ph }
         androidx.compose.runtime.key(key) {
-            TextAnswer("", { name = it }, "Name")
+            SoftButton("Pick from contacts", pick)
             Spacer(Modifier.height(10.dp))
-            OnePill(listOf("Partner", "Family", "Friend", "Work", "Other"), relation) { relation = it }
+            TextAnswer(name, { name = it }, "Name")
             Spacer(Modifier.height(10.dp))
-            DateAnswer(birthday, "Their birthday (optional)") { birthday = it }
+            OnePill(com.l1tjais.stratas.people.Relation.entries.map { it.label }, relation) { relation = it }
+            Spacer(Modifier.height(10.dp))
+            com.l1tjais.stratas.ui.people.BirthdayInput(birthday, "Add their birthday (optional)") { birthday = it }
         }
         Spacer(Modifier.height(12.dp))
         SoftButton(if (people.isEmpty()) "Add person" else "Add another", {
             if (name.isNotBlank()) {
-                a.setRecords(Q.PEOPLE, people + buildMap {
-                    put("name", name.trim())
-                    relation?.let { put("relation", it) }
-                    birthday?.let { put("birthday", it) }
-                })
-                name = ""; relation = null; birthday = null; key++
+                val rel = com.l1tjais.stratas.people.Relation.of(relation)
+                circle.add(com.l1tjais.stratas.people.Person(com.l1tjais.stratas.data.Circle.newId(), name.trim(), rel, birthday, if (rel != null) rel.defaultEvery else 30, phone = phone))
+                name = ""; relation = null; birthday = null; phone = null; key++
             }
         })
     }
@@ -578,7 +582,7 @@ fun summary(a: Answers): List<String> = buildList {
         fun f(v: Float) = "%.0f".format(if (a.metric()) v else v * 2.20462f)
         add(if (goal != null) "From ${f(w)} $unit toward ${f(goal)} $unit" else "Starting at ${f(w)} $unit")
     }
-    a.records(Q.PEOPLE).takeIf { it.isNotEmpty() }?.let { p -> add("Keeping ${p.joinToString(", ") { it["name"] ?: "" }} close") }
+    com.l1tjais.stratas.data.Circle.current?.all()?.takeIf { it.isNotEmpty() }?.let { p -> add("Keeping ${com.l1tjais.stratas.people.names(p.map { it.name })} close") }
     a.list(Q.HABITS_BUILD).takeIf { it.isNotEmpty() }?.let { add("Building: ${it.joinToString(", ").lowercase()}") }
     a.list(Q.HABITS_BREAK).takeIf { it.isNotEmpty() }?.let { add("Dropping: ${it.joinToString(", ").lowercase()}") }
     val now = a.float(Q.SCREEN_NOW)

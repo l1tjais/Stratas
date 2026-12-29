@@ -101,6 +101,8 @@ class Env(
     val money: com.l1tjais.stratas.data.Money? = null,
     /** Opens a health sheet, like "a meal", from anywhere. */
     val openHealth: (com.l1tjais.stratas.ui.health.HealthSheet) -> Unit = {},
+    /** Opens a people sheet, like "we were in touch", from anywhere. */
+    val openPeople: (com.l1tjais.stratas.ui.people.PeopleSheet) -> Unit = {},
 )
 
 val LocalEnv = compositionLocalOf<Env> { error("No Env") }
@@ -153,6 +155,7 @@ fun CardKind.tapTarget(): Tab? = when (this) {
     CardKind.Learning, CardKind.ScreenTime, CardKind.Goals -> Tab.Progress
     CardKind.Money -> Tab.Money
     CardKind.Weight, CardKind.Steps, CardKind.Sleep, CardKind.Water -> Tab.Health
+    CardKind.People -> Tab.People
     else -> null
 }
 
@@ -552,48 +555,50 @@ fun daysUntilPayday(today: LocalDate, payday: Int): Long {
 /** An amount written the currency's way, like 1.200 lei or $1,200. */
 fun money(v: Float, cur: String): String = com.l1tjais.stratas.money.formatMoney(v.toDouble(), cur)
 
-data class Birthday(val name: String, val inDays: Long, val turns: Int?)
-
-/** Whose birthday comes next, from the people you added. */
-fun nextBirthday(a: Answers, today: LocalDate = LocalDate.now()): Birthday? = a.records(Q.PEOPLE).mapNotNull { p ->
-    val born = p["birthday"]?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return@mapNotNull null
-    var next = runCatching { born.withYear(today.year) }.getOrElse { LocalDate.of(today.year, 3, 1) }
-    if (next.isBefore(today)) next = runCatching { born.withYear(today.year + 1) }.getOrElse { LocalDate.of(today.year + 1, 3, 1) }
-    Birthday(p["name"] ?: "", ChronoUnit.DAYS.between(today, next), (next.year - born.year).takeIf { born.year > 1900 })
-}.minByOrNull { it.inDays }
-
-@OptIn(ExperimentalLayoutApi::class)
+/** Who to reach out to today, or the next birthday, date or plan. The People page is one tap away. */
 @Composable
 private fun ColumnScope.PeopleBody(wide: Boolean) {
     val env = LocalEnv.current
-    val c = Stratas.colors
-    val people = env.answers.records(Q.PEOPLE)
-    if (people.isEmpty()) return Empty("Add the people who matter, and never miss a birthday.", "Add people", env.onEditAnswers)
-    val b = nextBirthday(env.answers, env.days.today())
-    if (b != null) {
-        Big(b.name)
-        Small(
-            when (b.inDays) {
-                0L -> "Birthday today" + (b.turns?.let { ", turns $it" } ?: "")
-                1L -> "Birthday tomorrow"
-                else -> "Birthday in ${b.inDays} days"
-            },
-        )
-    } else {
-        Big("${people.size} ${if (people.size == 1) "person" else "people"}")
-        Small("Add birthdays and they show up here", 2)
-    }
-    if (wide) {
-        Spacer(Modifier.height(10.dp))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            people.forEach { p ->
-                Row(Modifier.clip(RoundedCornerShape(50)).background(c.chip).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (p["birthday"] != null) { Icon(Icons.Outlined.Cake, null, tint = LocalTint.current, modifier = Modifier.size(14.dp)); Spacer(Modifier.width(6.dp)) }
-                    Text(p["name"] ?: "", style = MaterialTheme.typography.bodyMedium, color = c.text)
-                }
-            }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val circle = remember { com.l1tjais.stratas.data.Circle.get(context) }
+    val today = env.days.today()
+    val people = circle.all()
+    if (people.isEmpty()) return Empty("Add the people who matter, and never miss a birthday.", "Add someone") { env.openPeople(com.l1tjais.stratas.ui.people.PeopleSheet.Add) }
+    val reach = com.l1tjais.stratas.people.suggest(people, today, java.time.LocalTime.now(), circle.list(com.l1tjais.stratas.data.Circle.DONE).toSet())
+    val next = com.l1tjais.stratas.people.upcoming(people, circle.plans(), today, 366).firstOrNull { it.date != today || reach?.event?.key != it.key }
+    when {
+        reach != null -> {
+            Big(reach.person.name)
+            Small(
+                when (reach.kind) {
+                    com.l1tjais.stratas.people.ReachKind.Birthday -> "Birthday today" + (reach.event?.years?.takeIf { it > 0 }?.let { ", turns $it" } ?: "")
+                    com.l1tjais.stratas.people.ReachKind.Date -> reach.event?.special?.label ?: "A special day"
+                    com.l1tjais.stratas.people.ReachKind.Due -> "Time to say hello"
+                    com.l1tjais.stratas.people.ReachKind.Ask -> "When did you last talk?"
+                },
+                2,
+            )
+        }
+        next != null -> {
+            Big(next.person?.name ?: next.title)
+            Small(next.title.substringBefore(" · ").let { t -> if (next.person != null && next.kind != com.l1tjais.stratas.people.EventKind.Plan) t.removePrefix(next.person.name).removePrefix("'s ").replaceFirstChar { it.uppercase() } else t } + " " + com.l1tjais.stratas.people.whenWords(today, next.date), 2)
+        }
+        else -> {
+            Big("${people.size} ${if (people.size == 1) "person" else "people"}")
+            Small("Add birthdays and they show up here", 2)
         }
     }
+    if (wide && reach != null && next != null) {
+        Spacer(Modifier.height(6.dp))
+        Small("Next: " + next.title + " " + com.l1tjais.stratas.people.whenWords(today, next.date), 2)
+    }
+    Spacer(Modifier.height(10.dp))
+    Spacer(Modifier.weight(1f))
+    if (reach?.kind == com.l1tjais.stratas.people.ReachKind.Due) MiniPill("We talked", {
+        circle.logTouch(reach.person.id, reach.way, today)
+        android.widget.Toast.makeText(context, "Nice. Saved for ${reach.person.name}.", android.widget.Toast.LENGTH_SHORT).show()
+    })
+    else MiniPill("See your people", { env.openTab(Tab.People) }, filled = false)
 }
 
 @Composable

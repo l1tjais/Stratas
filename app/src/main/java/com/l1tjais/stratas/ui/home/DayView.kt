@@ -30,6 +30,8 @@ import com.l1tjais.stratas.health.moves
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.EventNote
 import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import com.l1tjais.stratas.people.peopleLead
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Repeat
@@ -145,7 +147,28 @@ fun buildDay(env: Env, board: Board): DayPlan {
         if (a.hasArea(com.l1tjais.stratas.ui.setup.Area.Health)) d.moves(today).forEachIndexed { i, m ->
             add(DayEntry("move$i", m.time?.let { mins(it.toString().take(5)) }?.let(::onLine), "${m.type} · ${m.minutes} min", Icons.Outlined.DirectionsRun, Tint.Sage, true))
         }
-        nextBirthday(a, today)?.takeIf { it.inDays == 0L }?.let { add(DayEntry("bday", null, "${it.name}'s birthday", Icons.Outlined.Cake, Tint.Rose, d.text("bday_seen") == it.name)) }
+        // People: birthdays and dates today (tick when you've wished them), plans together at their
+        // time, and a heads-up a few days before a birthday or date, so there's time to plan.
+        com.l1tjais.stratas.data.Circle.current?.let { circle ->
+            val people = circle.all()
+            com.l1tjais.stratas.people.eventsOn(people, emptyList(), today).forEach { e ->
+                val done = circle.isDone(e.key)
+                val bday = e.kind == com.l1tjais.stratas.people.EventKind.Birthday
+                add(DayEntry("ev:${e.key}", null, e.title, if (bday) Icons.Outlined.Cake else Icons.Outlined.FavoriteBorder, Tint.Rose, done, toggle = {
+                    circle.markDone(e.key, e.person?.id, if (bday) com.l1tjais.stratas.people.Way.Birthday else com.l1tjais.stratas.people.Way.Together, today, !done)
+                }))
+            }
+            circle.plans().filter { it.day == today }.forEach { t ->
+                val who = t.people.mapNotNull { id -> people.firstOrNull { it.id == id }?.name }
+                add(DayEntry("together:${t.id}", t.time?.let { it.hour * 60 + it.minute }?.let(::onLine), t.text + (if (who.isNotEmpty()) " with " + com.l1tjais.stratas.people.names(who) else ""),
+                    Icons.Outlined.FavoriteBorder, Tint.Rose, t.done, toggle = { circle.setPlanDone(t.id, !t.done) }))
+            }
+            com.l1tjais.stratas.people.headsUps(people, today, board.peopleLead).forEach { e ->
+                val gift = if (e.kind == com.l1tjais.stratas.people.EventKind.Birthday) e.person?.notes(com.l1tjais.stratas.people.NoteKind.Gift)?.firstOrNull()?.text else null
+                add(DayEntry("soon:${e.key}", null, e.title + " " + com.l1tjais.stratas.people.whenWords(today, e.date) + (gift?.let { " · gift idea: $it" } ?: ""),
+                    Icons.Outlined.Cake, Tint.Rose, false))
+            }
+        }
         val money = env.money
         if (money != null && a.hasArea(com.l1tjais.stratas.ui.setup.Area.Money)) {
             val plan = money.plan(a)

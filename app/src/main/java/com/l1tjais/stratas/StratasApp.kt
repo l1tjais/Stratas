@@ -14,5 +14,7 @@ class StratasApp : Application() {
         LearnWorker.schedule(this)
         // Home and cover screen widgets redraw whenever something changes in Stratas.
         NowWidgets.watch(this)
+        // The people who matter, ready for Today, the widgets and the sky.
+        com.l1tjais.stratas.data.Circle.get(this)
     }
 }

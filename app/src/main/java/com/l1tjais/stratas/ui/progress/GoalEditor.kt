@@ -161,6 +161,14 @@ fun GoalEditor(answers: Answers, start: Goal?, isNew: Boolean, stepIdeas: List<S
                         ValueSlider(to, 3f, 1f..14f, 1f, { "${it.toInt()} a week" }, { to = it })
                     }
                 }
+                GoalKind.Touch -> {
+                    Question("Where you start", "Times a week you're in touch with people who matter now. Logging it on the People page fills in the rest.") {
+                        ValueSlider(from ?: 0f, 0f, 0f..14f, 1f, { "${it.toInt()} a week" }, { from = it })
+                    }
+                    Question("Where you want to be") {
+                        ValueSlider(to, 3f, 1f..14f, 1f, { "${it.toInt()} a week" }, { to = it })
+                    }
+                }
                 GoalKind.Money -> {
                     // Scaled to the currency, so 5.000 lei or 50.000 kr fit as well as 1.000 €.
                     val (top, step) = remember { com.l1tjais.stratas.ui.money.moneyRange(u.currency, 5000f, maxOf((to ?: 0f) * 2f, (from ?: 0f) * 2f, (answers.float(Q.SAVE_GOAL) ?: 0f) * 24f)) }
@@ -277,6 +285,7 @@ private fun placeholder(k: GoalKind) = when (k) {
     GoalKind.Walk -> "8,000 steps a day"
     GoalKind.Sleep -> "Sleep 8 hours a night"
     GoalKind.Moves -> "3 workouts a week"
+    GoalKind.Touch -> "See or call someone 3 times a week"
     GoalKind.Money -> "Save for a trip"
     GoalKind.Habit -> "Walk on 20 days"
     GoalKind.Number -> "Read 6 books"
@@ -290,6 +299,7 @@ private fun defaults(k: GoalKind, a: Answers): Pair<Float?, Float?> = when (k) {
     GoalKind.Walk -> null to a.int(Q.STEPS_GOAL)?.toFloat()
     GoalKind.Sleep -> null to a.float(Q.SLEEP_GOAL)
     GoalKind.Moves -> 0f to 3f
+    GoalKind.Touch -> 0f to 3f
     GoalKind.Money -> 0f to a.float(Q.SAVE_GOAL)?.times(3)
     GoalKind.Habit -> 0f to 20f
     GoalKind.Number -> 0f to null

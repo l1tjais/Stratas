@@ -5,6 +5,7 @@ import com.l1tjais.stratas.data.GoalKind
 import com.l1tjais.stratas.data.Goals
 import com.l1tjais.stratas.data.Q
 import com.l1tjais.stratas.ui.home.money
+import com.l1tjais.stratas.ui.setup.hasArea
 import java.time.LocalDate
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -28,6 +29,7 @@ fun Sources.ideas(goals: Goals, topApp: String? = null): List<Idea> {
             GoalKind.Walk -> "walk"
             GoalKind.Sleep -> "sleep"
             GoalKind.Money -> "money"
+            GoalKind.Touch -> "touch"
             GoalKind.Habit -> g.habit?.let { "habit:$it" }
             else -> null
         }
@@ -98,6 +100,18 @@ fun Sources.ideas(goals: Goals, topApp: String? = null): List<Idea> {
                 "Cancel one subscription you don't use",
             )))
         }
+        // Keeping in touch: when people are a part of life you picked and you've added some.
+        val circleNow = circle?.all()?.filter { !it.paused } ?: emptyList()
+        if (a.hasArea(com.l1tjais.stratas.ui.setup.Area.People) && circleNow.isNotEmpty()) {
+            val nowT = recentTouches()
+            val target = maxOf(3f, nowT + 1f).coerceAtMost(14f)
+            val g = Goal(title = "In touch ${target.toInt()} times a week", kind = GoalKind.Touch, start = nowT, target = target, due = today.plusWeeks(8), tint = "Rose", from = "touch")
+            add(Idea("touch", g, if ("Keep in touch" in a.list(Q.PEOPLE_WISH)) "You said you'd like to keep in touch better." else "Calls, meetups and time together, from the People page.", listOf(
+                "Pick the three people you'd most like to see more",
+                "Call one of them this week",
+                "Plan one meetup this month",
+            )))
+        }
         // Habits you want to build: make each one stick, 20 days in 6 weeks.
         a.list(Q.HABITS_BUILD).take(3).forEach { h ->
             val g = Goal(title = "$h on 20 days", kind = GoalKind.Habit, habit = h, start = 0f, target = 20f, due = today.plusWeeks(6), tint = "Coral", from = "habit:$h")
@@ -128,6 +142,7 @@ fun Goal.stepIdeas(a: com.l1tjais.stratas.data.Answers): List<String> = when (ki
     GoalKind.Walk -> listOf("Walk 10 minutes after a meal", "Take the stairs today", "Walk while you're on a call", "Get off one stop early")
     GoalKind.Sleep -> listOf("Bed 15 minutes earlier tonight", "Phone charging outside the bedroom", "No screens for the last half hour", "Same wake-up time all week")
     GoalKind.Moves -> listOf("Pick two days for a workout this week", "Lay out your clothes the night before", "A 10-minute home workout today", "Ask someone to join you")
+    GoalKind.Touch -> listOf("Call someone on your walk home", "Invite a friend for coffee this week", "Plan a phone-free dinner together", "Send a photo to family", "Ask someone how their week went")
     GoalKind.Money -> listOf("Move money to savings on payday", "Check your bank balance once this week", "Cancel one subscription", "Cook instead of ordering once", "Sell one thing you don't use")
     GoalKind.Habit -> listOf("Pick a set time for it", "Put what you need for it out the night before", "Do two minutes of it today", "Pair it with something you already do")
     GoalKind.Number, GoalKind.Steps -> emptyList()

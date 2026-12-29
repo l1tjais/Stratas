@@ -30,6 +30,11 @@ fun doneThings(a: Answers, d: Days, ins: Insights?, day: LocalDate): List<String
         d.moves(day).size.takeIf { it > 0 }?.let { add(if (it == 1) "a workout" else "$it workouts") }
         if (d.sleepHit(a, day)) add("a good night's sleep")
     }
+    // Being in touch with people: once per person per day, however many calls or plans.
+    com.l1tjais.stratas.data.Circle.current?.let { c ->
+        val t = com.l1tjais.stratas.people.touchedOn(c.all(), day)
+        if (t.isNotEmpty()) add(if (t.size == 1) "in touch with ${t[0].name}" else "in touch with ${t.size} people")
+    }
     if (d.text(Days.EVENING, day) == "done") add("an evening look-back")
     if (d.text(Days.MORNING, day) == "done") add("a planned morning")
     // Phone time counts only once the day is over, and only when it stayed under your goal.

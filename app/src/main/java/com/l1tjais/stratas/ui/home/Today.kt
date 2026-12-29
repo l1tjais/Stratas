@@ -1,5 +1,13 @@
 package com.l1tjais.stratas.ui.home
 
+import com.l1tjais.stratas.people.dayToday
+import com.l1tjais.stratas.people.headline
+import com.l1tjais.stratas.people.markDay
+import com.l1tjais.stratas.people.nudge
+import com.l1tjais.stratas.people.reachOnToday
+import com.l1tjais.stratas.people.today
+import com.l1tjais.stratas.people.lastWords
+import androidx.compose.material.icons.outlined.WavingHand
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -255,12 +263,14 @@ fun CardGrid(cards: List<Placed>) {
 
 // ---------- The main card ----------
 
-private enum class NowKind { Late, Morning, Soon, One, OverGoal, Evening, Wrapped, Birthday, OneDone, Pick }
+private enum class NowKind { Late, Morning, Soon, One, OverGoal, Reach, Evening, Wrapped, Birthday, OneDone, Pick }
 
 private class Now(
     val kind: NowKind, val label: String, val icon: ImageVector, val title: String, val line: String?,
     val step: Pair<com.l1tjais.stratas.data.Goal, com.l1tjais.stratas.data.Step>? = null,
     val entry: DayEntry? = null,
+    val event: com.l1tjais.stratas.people.Event? = null,
+    val reach: com.l1tjais.stratas.people.Reach? = null,
 )
 
 /** Picks the one thing that matters right now, from your answers, your day and your phone time. */
@@ -276,15 +286,20 @@ private fun rememberNow(): Now {
     val oneDone = d.text(Days.ONE_DONE) == "yes"
     val todayMs = env.insights?.today?.screenMs
     val goalMs = a.float(Q.SCREEN_GOAL)?.let { (it * 3_600_000).toLong() }
-    val bday = nextBirthday(a, d.today())?.takeIf { it.inDays == 0L && d.text("bday_seen") != it.name }
-    val goals = com.l1tjais.stratas.data.Goals.get(androidx.compose.ui.platform.LocalContext.current)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val circle = com.l1tjais.stratas.data.Circle.get(context)
+    val bday = circle.dayToday(d.today())
+    // Someone to say hello to, at a good moment: awake for a while, not at work, not about to sleep.
+    val reach = if (a.hasArea(Area.People) && env.board.reachOnToday && goodTimeToReach(a, now, wake, sleep, d.today()))
+        circle.today(d.today(), now)?.takeIf { it.kind == com.l1tjais.stratas.people.ReachKind.Due } else null
+    val goals = com.l1tjais.stratas.data.Goals.get(context)
     val day = buildDay(env, env.board)
     // Something with a set time in the next 45 minutes, like a plan or a habit.
     val soon = day.next?.takeIf { it.tickable && (it.time ?: 0) - day.now in 0..45 }
     val nextLater = day.next?.takeIf { it != soon }
     return when {
         isLate(now, wake, sleep) -> Now(NowKind.Late, "Bedtime", Icons.Outlined.Bedtime, "It's past your bedtime", "Sleep beats scrolling. Everything will still be here tomorrow.")
-        bday != null -> Now(NowKind.Birthday, "Today", Icons.Outlined.Cake, "It's ${bday.name}'s birthday", "Call them, or send a message from the heart.")
+        bday != null -> Now(NowKind.Birthday, "Today", Icons.Outlined.Cake, bday.headline(), bday.nudge(), event = bday)
         morningDue(a, d, now) -> Now(
             NowKind.Morning, "Good morning", Icons.Outlined.WbTwilight, "Plan your day in 30 seconds",
             "How you slept and your one thing" + (if (a.hasArea(Area.Plans)) ", plus anything else on today." else "."),
@@ -306,6 +321,10 @@ private fun rememberNow(): Now {
             NowKind.OverGoal, "Phone time", Icons.Outlined.PhoneAndroid, "You're over today's phone goal",
             "Your goal was ${duration(goalMs)}. Put it down now and the rest of the day is yours.",
         )
+        reach != null -> Now(
+            NowKind.Reach, "Say hello", Icons.Outlined.WavingHand, "Reach out to ${reach.person.name}",
+            reach.person.lastWords(d.today()) + ". " + reach.line + (reach.ask?.let { " Ask about: ${it.text}." } ?: ""), reach = reach,
+        )
         d.text(Days.EVENING) == "done" -> {
             val did = doneThings(a, d, env.insights, d.today()).size
             Now(NowKind.Wrapped, "Today", Icons.Outlined.CheckCircle, "Today's wrapped up", (if (did > 0) "You did $did ${if (did == 1) "thing" else "things"} today, and your sky shows it. " else "") + "Rest well.")
@@ -316,6 +335,27 @@ private fun rememberNow(): Now {
             Now(NowKind.Pick, "Your next step", Icons.Outlined.Flag, step.second.text, "Toward “${step.first.title}”. Make it your one thing today?", step)
         } ?: Now(NowKind.Pick, "Right now", Icons.Outlined.WbTwilight, "What's the one thing that matters today?", "Pick one. Stratas keeps it here until it's done.")
     }
+}
+
+/**
+ * A good moment to suggest saying hello: two hours after waking, at least an hour and a half
+ * before bed, and not during work hours on a work day.
+ */
+private fun goodTimeToReach(a: com.l1tjais.stratas.data.Answers, now: LocalTime, wake: LocalTime, sleep: LocalTime, today: java.time.LocalDate): Boolean {
+    val m = now.hour * 60 + now.minute
+    val w = wake.hour * 60 + wake.minute + 120
+    var s = sleep.hour * 60 + sleep.minute - 90
+    if (s <= w) s += 1440
+    val mm = if (m < w && m + 1440 <= s) m + 1440 else m
+    if (mm !in w..s) return false
+    val days = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+    val ws = parseTime(a[Q.WORK_START])
+    val we = parseTime(a[Q.WORK_END])
+    if (days[today.dayOfWeek.value - 1] in a.list(Q.WORK_DAYS) && ws != null && we != null) {
+        val atWork = if (ws.isBefore(we)) !now.isBefore(ws) && now.isBefore(we) else !now.isBefore(ws) || now.isBefore(we)
+        if (atWork) return false
+    }
+    return true
 }
 
 fun parseTime(s: String?): LocalTime? = s?.let { runCatching { LocalTime.parse(it) }.getOrNull() }
@@ -374,7 +414,19 @@ private fun HeroCard(hero: Hero, phase: SkyPhase, showDayLine: Boolean) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             when (now.kind) {
                 NowKind.Late -> HeroButton("Good night", ink, from, env.close)
-                NowKind.Birthday -> HeroButton("Done", ink, from) { d.put("bday_seen", nextBirthday(env.answers, d.today())?.name) }
+                NowKind.Birthday -> {
+                    val context = androidx.compose.ui.platform.LocalContext.current
+                    val circle = com.l1tjais.stratas.data.Circle.get(context)
+                    HeroButton(if (now.event?.kind == com.l1tjais.stratas.people.EventKind.Birthday) "Wished them" else "Celebrated", ink, from) { now.event?.let { circle.markDay(it, d.today()) } }
+                    now.event?.person?.phone?.let { phone -> HeroGhost("Call", ink) { com.l1tjais.stratas.ui.people.dial(context, phone) } }
+                }
+                NowKind.Reach -> now.reach?.let { r ->
+                    val context = androidx.compose.ui.platform.LocalContext.current
+                    com.l1tjais.stratas.ui.people.ReachButtons(
+                        r, d.today(), onPlan = { env.openPeople(com.l1tjais.stratas.ui.people.PeopleSheet.Plan(r.person.id)) },
+                        primary = { t, f -> HeroButton(t, ink, from, f) }, secondary = { t, f -> HeroGhost(t, ink, f) },
+                    ) { msg -> android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show() }
+                }
                 NowKind.One -> {
                     HeroButton("Done", ink, from) { d.put(Days.ONE_DONE, "yes"); com.l1tjais.stratas.ui.progress.oneThingDone(goals, d, true) }
                     HeroGhost("Change", ink) { picking = true }
