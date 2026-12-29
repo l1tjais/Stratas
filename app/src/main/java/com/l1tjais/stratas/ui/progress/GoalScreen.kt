@@ -235,7 +235,7 @@ fun GoalScreen(goals: Goals, src: Sources, id: String, onBack: () -> Unit, onEdi
 private fun nowLine(g: Goal, has: Boolean) = when (g.kind) {
     GoalKind.Weight -> if (has) "Your latest weigh-in" else "Log your weight to start the line"
     GoalKind.Screen -> if (has) "A day, over the last week" else "Fills in after two days of phone use"
-    GoalKind.Money -> "Put aside so far"
+    GoalKind.Money -> if (g.from?.startsWith("debt:") == true) "Paid off so far" else "Put aside so far"
     GoalKind.Habit -> "Ticked off since you started"
     GoalKind.Number -> "So far"
     GoalKind.Steps -> ""

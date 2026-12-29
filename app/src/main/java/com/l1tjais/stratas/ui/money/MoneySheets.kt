@@ -82,12 +82,14 @@ fun MoneySheets(sheet: MoneySheet, onChange: (MoneySheet?) -> Unit) {
         MoneySheet.Plan -> PlanSheet(close)
         is MoneySheet.EditBill -> BillDialog(sheet.id, close)
         is MoneySheet.ShowTx -> TxDialog(sheet.id, close)
+        is MoneySheet.ShowDebt -> DebtSheet(sheet.id, { onChange(MoneySheet.EditDebt(sheet.id)) }, close)
+        is MoneySheet.EditDebt -> DebtEditor(sheet.id, close)
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Sheet(onClose: () -> Unit, title: String, content: @Composable ColumnScope.() -> Unit) {
+fun MoneySheetFrame(onClose: () -> Unit, title: String, content: @Composable ColumnScope.() -> Unit) {
     val c = Stratas.colors
     ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.background) {
         Column(
@@ -139,7 +141,7 @@ private fun SpendSheet(onClose: () -> Unit) {
     var note by remember { mutableStateOf("") }
     var yesterday by remember { mutableStateOf(false) }
     val amount = parseAmount(text)
-    Sheet(onClose, "What did you spend?") {
+    MoneySheetFrame(onClose, "What did you spend?") {
         AmountField(text, { text = it }, cur)
         SectionLabel("On")
         Pills(cats, { it == cat }) { cat = it }
@@ -167,7 +169,7 @@ private fun SpendSheet(onClose: () -> Unit) {
 private fun GoalPicker(goal: String?, onGoal: (String?) -> Unit) {
     val context = LocalContext.current
     val goals = remember { Goals.get(context) }
-    val list = goals.active().filter { it.kind == GoalKind.Money }
+    val list = goals.active().filter { it.kind == GoalKind.Money && it.from?.startsWith("debt:") != true }
     if (list.isEmpty()) {
         Small("Add a savings goal in Progress, and money you put aside fills it in.", 3)
         return
@@ -181,7 +183,7 @@ private fun GoalPicker(goal: String?, onGoal: (String?) -> Unit) {
 @Composable
 private fun defaultGoal(money: Money): String? {
     val context = LocalContext.current
-    val list = remember { Goals.get(context) }.active().filter { it.kind == GoalKind.Money }
+    val list = remember { Goals.get(context) }.active().filter { it.kind == GoalKind.Money && it.from?.startsWith("debt:") != true }
     return list.firstOrNull { it.id == money.saveGoal }?.id ?: list.firstOrNull()?.id
 }
 
@@ -197,21 +199,28 @@ private fun InSheet(onClose: () -> Unit) {
     var text by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     var pct by remember { mutableFloatStateOf(50f) }
-    var goal by remember { mutableStateOf<String?>(null) }
+    // Where the kept part goes: a debt ("debt:<id>"), a savings goal (its id), or just savings (null).
+    val openDebts = money.debts().filter { it.owed == com.l1tjais.stratas.money.Owed.IOwe && !it.done }
+    val dearest = openDebts.filter { (it.apr ?: 0.0) > 0 }.maxByOrNull { it.apr ?: 0.0 }
     val dg = defaultGoal(money)
-    LaunchedEffect(dg) { if (goal == null) goal = dg }
+    var target by remember { mutableStateOf<String?>(null) }
+    var picked by remember { mutableStateOf(false) }
+    // A debt that charges interest usually costs more than savings earn, so it's suggested first. You still choose.
+    LaunchedEffect(dg, dearest?.id) { if (!picked) target = dearest?.let { "debt:${it.id}" } ?: dg }
+    val toDebt = target?.startsWith("debt:") == true
     val amount = parseAmount(text) ?: 0.0
     val toSave = amount * pct / 100
     val toSpend = amount - toSave
     val safe = money.safe(a, today)
-    Sheet(onClose, "Money came in") {
+    val keepWord = if (toDebt) "to the debt" else "to savings"
+    MoneySheetFrame(onClose, "Money came in") {
         Small("Extra money, like selling something or a gift. Your regular pay stays as it is.", 3)
         AmountField(text, { text = it }, cur)
         TextAnswer(null, { note = it }, "What was it? Like: sold my old bike")
         Question("Where should it go?") {
             ValueSlider(
                 pct, 50f, 0f..100f, 5f,
-                { p -> when (p.toInt()) { 0 -> "All to spend"; 100 -> "All to savings"; else -> "${p.toInt()}% to savings" } },
+                { p -> when (p.toInt()) { 0 -> "All to spend"; 100 -> "All $keepWord"; else -> "${p.toInt()}% $keepWord" } },
                 { pct = it },
                 detail = { _ ->
                     if (amount <= 0) "Type the amount to see the split"
@@ -220,21 +229,38 @@ private fun InSheet(onClose: () -> Unit) {
                             append("${formatMoney(toSpend, cur)} to spend")
                             safe?.let { append(", about +${formatMoney(toSpend / it.daysLeft, cur)} a day ${if (it.period.payday) "until payday" else "this month"}") }
                         }
-                        if (toSave > 0) { if (isNotEmpty()) append(" · "); append("${formatMoney(toSave, cur)} put aside") }
+                        if (toSave > 0) { if (isNotEmpty()) append(" · "); append("${formatMoney(toSave, cur)} ${if (toDebt) "off the debt" else "put aside"}") }
                     }
                 },
-                ends = "Spend" to "Save",
+                ends = "Spend" to "Keep",
             )
             if (pct > 0) {
                 Spacer(Modifier.height(12.dp))
-                GoalPicker(goal) { goal = it }
+                val goalList = remember { Goals.get(context) }.active().filter { it.kind == GoalKind.Money && it.from?.startsWith("debt:") != true }
+                val options = openDebts.map { "debt:${it.id}" to "Pay off ${it.name}" } + goalList.map { it.id to it.title } + (null to "Just savings")
+                OnePill(options.map { it.second }, options.firstOrNull { it.first == target }?.second ?: "Just savings") { l ->
+                    picked = true; target = options.firstOrNull { it.second == l }?.first
+                }
+                if (dearest != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Small("${dearest.name} charges about ${"%.1f".format(java.util.Locale.getDefault(), dearest.apr)}% a year, usually more than savings earn, so paying it down often saves more. Your choice.", 4)
+                }
             }
         }
         AccentButton("Save", {
             if (amount <= 0) return@AccentButton
-            val g = goal.takeIf { toSave > 0 }
-            money.add(Tx(Money.newId(), today, TxType.In, amount, note = note.trim().ifEmpty { null }, goal = g, toGoal = toSave))
-            if (g != null) { Money.addToGoal(goals, g, toSave, today); money.saveGoal = g }
+            val txId = Money.newId()
+            val t = target.takeIf { toSave > 0 }
+            if (t != null && t.startsWith("debt:")) {
+                val debtId = t.removePrefix("debt:")
+                val d = money.debts().firstOrNull { it.id == debtId }
+                val part = minOf(toSave, d?.left ?: toSave)
+                money.add(Tx(txId, today, TxType.In, amount, note = note.trim().ifEmpty { null }, debt = debtId, toGoal = part))
+                money.logDebt(debtId, com.l1tjais.stratas.money.DebtEntry(today, com.l1tjais.stratas.money.DebtEntryKind.Extra, part, fromIn = true, tx = txId), goals)
+            } else {
+                money.add(Tx(txId, today, TxType.In, amount, note = note.trim().ifEmpty { null }, goal = t, toGoal = toSave))
+                if (t != null) { Money.addToGoal(goals, t, toSave, today); money.saveGoal = t }
+            }
             Toast.makeText(context, "Added", Toast.LENGTH_SHORT).show()
             onClose()
         }, Modifier.fillMaxWidth())
@@ -258,7 +284,7 @@ private fun SaveSheet(onClose: () -> Unit) {
     var goal by remember { mutableStateOf<String?>(null) }
     val dg = defaultGoal(money)
     LaunchedEffect(dg) { if (goal == null) goal = dg }
-    Sheet(onClose, "Put aside") {
+    MoneySheetFrame(onClose, "Put aside") {
         Small("From your pay, into savings. More than your plan leaves a little less to spend until payday.", 3)
         StratasCard {
             ValueSlider(v, planned, 0f..top, step, { formatMoney(it.toDouble(), cur) }, { v = it })
@@ -289,7 +315,9 @@ private fun PlanSheet(onClose: () -> Unit) {
     val cur = a[Q.CURRENCY] ?: ""
     var bill by remember { mutableStateOf<String?>(null) }
     var billOpen by remember { mutableStateOf(false) }
-    Sheet(onClose, "Your money plan") {
+    var debt by remember { mutableStateOf<String?>(null) }
+    var debtOpen by remember { mutableStateOf(false) }
+    MoneySheetFrame(onClose, "Your money plan") {
         Small("Change anything, any time. Today's number follows at once.", 2)
         PlanQuestions(a)
         Question("Bills and subscriptions", "They repeat by themselves. Their money is set aside before what's safe to spend.") {
@@ -308,6 +336,7 @@ private fun PlanSheet(onClose: () -> Unit) {
             Spacer(Modifier.height(6.dp))
             SoftButton("Add a bill", { bill = null; billOpen = true })
         }
+        DebtList(money, cur) { debt = it; debtOpen = true }
         Question("Spending categories", "Tap the cross to remove one.") {
             val cats = money.categories()
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -342,6 +371,7 @@ private fun PlanSheet(onClose: () -> Unit) {
         AccentButton("Done", onClose, Modifier.fillMaxWidth())
     }
     if (billOpen) BillDialog(bill) { billOpen = false }
+    if (debtOpen) DebtEditor(debt) { debtOpen = false }
 }
 
 private fun billWhen(b: Bill) = when (b.every) {
@@ -409,12 +439,12 @@ private fun TxDialog(id: String, onDone: () -> Unit) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(txTitle(t) + " · " + dayText(t.day), style = MaterialTheme.typography.bodyMedium, color = c.subtext)
-                if (t.type == TxType.In && t.toGoal > 0) Small("${formatMoney(t.toGoal, cur)} of it was put aside.", 2)
+                if (t.type == TxType.In && t.toGoal > 0) Small("${formatMoney(t.toGoal, cur)} of it ${if (t.debt != null) "went to a debt" else "was put aside"}.", 2)
                 if (t.type == TxType.Spend) {
                     SectionLabel("Category")
                     Pills(money.categories(), { it == t.category }) { cat -> money.replace(t.copy(category = cat)) }
                 }
-                if (t.goal != null && t.saved > 0) Small("Removing it also takes it back out of the goal.", 2)
+                if ((t.goal != null || t.debt != null) && t.saved > 0) Small("Removing it also takes it back out of the ${if (t.debt != null) "debt" else "goal"}.", 2)
             }
         },
         confirmButton = { TextButton({ money.remove(t.id, goals); onDone() }) { Text("Remove", color = c.error) } },

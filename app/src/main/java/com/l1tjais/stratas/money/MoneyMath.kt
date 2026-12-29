@@ -33,8 +33,10 @@ data class Tx(
     val note: String? = null,
     /** The goal it went into, if any. */
     val goal: String? = null,
-    /** For money in: how much of it was put aside. The rest is for spending. */
+    /** For money in: how much of it was put aside (or paid toward [debt]). The rest is for spending. */
     val toGoal: Double = 0.0,
+    /** For money in: the debt the put-aside part paid toward, instead of a goal. */
+    val debt: String? = null,
 ) {
     val toSpend get() = if (type == TxType.In) (amount - toGoal).coerceAtLeast(0.0) else 0.0
     /** How much went into savings or a goal. */
@@ -149,6 +151,9 @@ data class Safe(
     val billCount: Int,
     /** Kept aside for savings: your plan, or more if you put more aside. */
     val saving: Double,
+    /** Debt payments this period: made already, or still due before payday. */
+    val debts: Double,
+    val debtCount: Int,
     val extra: Double,
     val spentBefore: Double,
     val spentToday: Double,
@@ -171,7 +176,7 @@ data class Safe(
  * Bills due this period and the savings plan are set aside first; what's left is shared out evenly over
  * the days until payday. Overspending one day simply makes the next days' shares a little smaller.
  */
-fun safeToSpend(plan: Plan, bills: List<Bill>, txs: List<Tx>, today: LocalDate, skippedSaving: Boolean = false): Safe? {
+fun safeToSpend(plan: Plan, bills: List<Bill>, txs: List<Tx>, today: LocalDate, skippedSaving: Boolean = false, debts: List<Debt> = emptyList()): Safe? {
     val p = period(plan, today)
     val inPeriod = txs.filter { it.day in p && !it.day.isAfter(today) }
     val extra = inPeriod.filter { it.type == TxType.In }.sumOf { it.toSpend }
@@ -187,12 +192,13 @@ fun safeToSpend(plan: Plan, bills: List<Bill>, txs: List<Tx>, today: LocalDate, 
     }
     val planned = if (plan.usesIncome && !skippedSaving) (plan.saving ?: 0.0) * share else 0.0
     val saving = max(planned, savedRegular)
-    val pot = income - billSum - saving + extra
+    val (debtSum, debtCount) = debtsThisPeriod(debts, p)
+    val pot = income - billSum - saving - debtSum + extra
     val spentBefore = inPeriod.filter { it.type == TxType.Spend && it.day.isBefore(today) }.sumOf { it.amount }
     val spentToday = inPeriod.filter { it.type == TxType.Spend && it.day == today }.sumOf { it.amount }
     val left = daysLeft(p, today)
     val daily = max(0.0, (pot - spentBefore) / left)
-    return Safe(p, left, income, fromBudget, billSum, due.size, saving, extra, spentBefore, spentToday, pot, daily)
+    return Safe(p, left, income, fromBudget, billSum, due.size, saving, debtSum, debtCount, extra, spentBefore, spentToday, pot, daily)
 }
 
 /** Spending per week, Monday to Sunday, oldest first, ending with this week. */

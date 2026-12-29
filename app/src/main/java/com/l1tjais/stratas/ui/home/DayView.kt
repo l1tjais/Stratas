@@ -147,9 +147,9 @@ fun buildDay(env: Env, board: Board): DayPlan {
                 add(DayEntry("pay", null, "Payday", Icons.Outlined.AccountBalanceWallet, Tint.Gold, false))
             // Bills show the day before they're due, and on the day.
             val cur = a[Q.CURRENCY] ?: ""
-            com.l1tjais.stratas.money.upcomingBills(money.bills(), today, 2).forEach { (b, due) ->
-                val label = "${b.name} ${if (due == today) "due today" else "due tomorrow"} · ${com.l1tjais.stratas.money.formatMoney(b.amount, cur, cents = true)}"
-                add(DayEntry("bill:${b.id}:$due", null, label, Icons.Outlined.ReceiptLong, Tint.Coral, false))
+            com.l1tjais.stratas.ui.money.dueSoon(money, today, 2).forEach { (name, amount, due) ->
+                val label = "$name ${if (due == today) "due today" else "due tomorrow"} · ${com.l1tjais.stratas.money.formatMoney(amount, cur, cents = true)}"
+                add(DayEntry("bill:$name:$due", null, label, Icons.Outlined.ReceiptLong, Tint.Coral, false))
             }
         }
         add(DayEntry("bed", sleep, "Bed", Icons.Outlined.Bedtime, Tint.Lavender, false))

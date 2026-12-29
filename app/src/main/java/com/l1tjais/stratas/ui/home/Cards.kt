@@ -465,8 +465,8 @@ private fun ColumnScope.MoneyBody(wide: Boolean) {
     )
     if (wide) {
         val today = env.days.today()
-        com.l1tjais.stratas.money.upcomingBills(money.bills(), today, 3).firstOrNull()?.let { (b, due) ->
-            Small("${b.name}: ${com.l1tjais.stratas.ui.money.dueText(due, today).substringBefore(" ·").lowercase().replaceFirstChar { it.uppercase() }}", 1)
+        com.l1tjais.stratas.ui.money.dueSoon(money, today, 3).firstOrNull()?.let { (name, _, due) ->
+            Small("$name: ${com.l1tjais.stratas.ui.money.dueText(due, today).substringBefore(" ·").lowercase()}", 1)
         }
     }
     Spacer(Modifier.height(10.dp))

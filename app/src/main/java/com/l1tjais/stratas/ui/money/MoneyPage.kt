@@ -61,7 +61,6 @@ import androidx.compose.ui.unit.dp
 import com.l1tjais.stratas.data.Board
 import com.l1tjais.stratas.data.Money
 import com.l1tjais.stratas.data.Q
-import com.l1tjais.stratas.money.Bill
 import com.l1tjais.stratas.money.Safe
 import com.l1tjais.stratas.money.Tx
 import com.l1tjais.stratas.money.TxType
@@ -92,7 +91,7 @@ import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 /** The parts of the Money page you can hide, in "Your money plan". */
-enum class MoneyPart(val label: String) { Coming("Coming up"), Where("Where it went"), Time("Over time"), Recent("Recent") }
+enum class MoneyPart(val label: String) { Debts("Debts"), Coming("Coming up"), Where("Where it went"), Time("Over time"), Recent("Recent") }
 
 const val MONEY_HIDDEN = "money_hidden"
 
@@ -104,6 +103,8 @@ sealed interface MoneySheet {
     data object Plan : MoneySheet
     data class EditBill(val id: String?) : MoneySheet
     data class ShowTx(val id: String) : MoneySheet
+    data class ShowDebt(val id: String) : MoneySheet
+    data class EditDebt(val id: String?) : MoneySheet
 }
 
 fun Board.moneyHidden(part: MoneyPart) = part.name in list(MONEY_HIDDEN)
@@ -133,7 +134,8 @@ fun MoneyPage(board: Board, phase: SkyPhase) {
     ) {
         if (safe == null) StartCard { sheet = MoneySheet.Plan } else SafeCard(safe, cur, { sheet = MoneySheet.Spend }, { sheet = MoneySheet.In })
         if (safe != null) SavingNudge(money, safe, cur) { sheet = MoneySheet.Save }
-        if (!board.moneyHidden(MoneyPart.Coming)) ComingUp(money.bills(), today, cur, { sheet = MoneySheet.EditBill(it) })
+        if (!board.moneyHidden(MoneyPart.Debts)) DebtsCard(money, today, cur, { sheet = MoneySheet.ShowDebt(it) }) { sheet = MoneySheet.EditDebt(null) }
+        if (!board.moneyHidden(MoneyPart.Coming)) ComingUp(money, today, cur, { sheet = MoneySheet.EditBill(it) }, { sheet = MoneySheet.ShowDebt(it) })
         val txs = money.txs()
         if (!board.moneyHidden(MoneyPart.Where)) WhereItWent(txs, safe?.period?.start ?: today.withDayOfMonth(1), today, cur, safe?.period?.payday == true)
         if (!board.moneyHidden(MoneyPart.Time)) OverTime(board, txs, today, cur)
@@ -218,8 +220,8 @@ private fun message(s: Safe, cur: String): String {
     fun m(v: Double) = formatMoney(v, cur)
     val until = if (s.period.payday) "until payday" else "this month"
     return when {
-        s.pot <= 0 && s.spent == 0.0 -> "Bills and savings take up everything this time. You can change them in your money plan."
-        s.usedUp -> "The money for spending $until is used up. Bills and savings are still set aside."
+        s.pot <= 0 && s.spent == 0.0 -> "Bills${if (s.debts > 0) ", debts" else ""} and savings take up everything this time. You can change them in your money plan."
+        s.usedUp -> "The money for spending $until is used up. Bills${if (s.debts > 0) ", debt payments" else ""} and savings are still set aside."
         s.leftToday < 0 -> {
             val rest = s.daysLeft - 1
             if (rest <= 0) "${m(-s.leftToday)} over today's share. Payday is tomorrow, so it all starts fresh."
@@ -239,6 +241,7 @@ private fun Breakdown(s: Safe, cur: String) {
         else if (s.income > 0) Line(if (s.period.payday) "Pay on ${s.period.start.format(fmt)}" else "Pay", "+" + m(s.income))
         if (s.bills > 0) Line(if (s.billCount == 1) "1 bill until payday" else "${s.billCount} bills until ${if (s.period.payday) "payday" else "the month ends"}", "−" + m(s.bills))
         if (s.saving > 0) Line("Put aside for savings", "−" + m(s.saving))
+        if (s.debts > 0) Line(if (s.debtCount == 1) "Debt payment" else "Debt payments (${s.debtCount})", "−" + m(s.debts))
         if (s.extra > 0) Line("Extra money in", "+" + m(s.extra))
         if (s.spentBefore > 0) Line("Spent before today", "−" + m(s.spentBefore))
         HorizontalDivider(color = c.line)
@@ -284,37 +287,53 @@ private fun SavingNudge(money: Money, s: Safe, cur: String, onSave: () -> Unit) 
 
 // ---------- Coming up ----------
 
+/** A bill or a debt payment coming up. */
+private class Due(val id: String, val name: String, val amount: Double, val day: LocalDate, val debt: Boolean)
+
+/** Bills and debt payments in the next [days] days, soonest first. Debt payments already covered by a bill aren't listed twice. */
+fun dueSoon(money: Money, today: LocalDate, days: Int): List<Triple<String, Double, LocalDate>> = dues(money, today, days).map { Triple(it.name, it.amount, it.day) }
+
+private fun dues(money: Money, today: LocalDate, days: Int): List<Due> {
+    val until = today.plusDays(days.toLong())
+    val bills = upcomingBills(money.bills(), today, days).map { (b, d) -> Due(b.id, b.name, b.amount, d, false) }
+    val debts = money.debts().filter { it.owed == com.l1tjais.stratas.money.Owed.IOwe && !it.done && it.bill == null }.flatMap { d ->
+        d.dueBetween(today, until).map { Due(d.id, "${d.name} payment", d.paymentNow(), it, true) }
+    }
+    return (bills + debts).sortedBy { it.day }
+}
+
 @Composable
-private fun ComingUp(bills: List<Bill>, today: LocalDate, cur: String, onBill: (String?) -> Unit) {
+private fun ComingUp(money: Money, today: LocalDate, cur: String, onBill: (String?) -> Unit, onDebt: (String) -> Unit) {
     val c = Stratas.colors
-    val up = upcomingBills(bills, today, 14)
+    val bills = money.bills()
+    val up = dues(money, today, 14)
     StratasCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { SectionLabel("Coming up", Icons.Outlined.ReceiptLong, Tint.Coral.color) }
             Icon(Icons.Outlined.Add, "Add a bill", tint = c.subtext, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { onBill(null) }.padding(4.dp).size(20.dp))
         }
         Spacer(Modifier.height(12.dp))
-        if (bills.isEmpty()) {
+        if (bills.isEmpty() && up.isEmpty()) {
             Small("Add rent, phone, subscriptions. Stratas keeps their money out of what's safe to spend, and shows them in Your day before they're due.", 5)
             Spacer(Modifier.height(12.dp))
             MiniPill("Add a bill", { onBill(null) })
             return@StratasCard
         }
-        if (up.isEmpty()) Small("No bills in the next two weeks.")
-        up.take(6).forEach { (b, due) ->
+        if (up.isEmpty()) Small("Nothing due in the next two weeks.")
+        up.take(6).forEach { u ->
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { onBill(b.id) }.padding(vertical = 8.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { if (u.debt) onDebt(u.id) else onBill(u.id) }.padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text(b.name, style = MaterialTheme.typography.titleSmall, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(dueText(due, today), style = MaterialTheme.typography.bodySmall, color = if (due == today) Tint.Coral.color else c.subtext)
+                    Text(u.name, style = MaterialTheme.typography.titleSmall, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(dueText(u.day, today), style = MaterialTheme.typography.bodySmall, color = if (u.day == today) Tint.Coral.color else c.subtext)
                 }
-                Text(formatMoney(b.amount, cur, cents = true), style = MaterialTheme.typography.titleSmall, color = c.text)
+                Text(formatMoney(u.amount, cur, cents = true), style = MaterialTheme.typography.titleSmall, color = c.text)
             }
         }
-        val later = bills.size - up.map { it.first.id }.distinct().size
-        if (later > 0) Small("And $later more later on. Tap + to add one, or a bill to change it.", 2)
+        val later = bills.size - up.filter { !it.debt }.map { it.id }.distinct().size
+        if (later > 0) Small("And $later more ${if (later == 1) "bill" else "bills"} later on. Tap + to add one, or a bill to change it.", 2)
     }
 }
 

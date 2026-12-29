@@ -1,14 +1,10 @@
-# Money
-- The Money tab now opens on one clear number: what's safe to spend today. It's worked out from your pay, your payday, your bills, what you put aside and what you've spent. Tap "How this is worked out" to see every step.
-- Add a spend in a few seconds, from the Money tab, the Money card or the plus button: the amount, what it was on, and a note if you like. The categories are yours to change.
-- Extra money, like selling something or a gift, has its own "Money in" button. Slide to choose how much to spend and how much to put aside. Your regular pay stays the same.
-- Bills and subscriptions repeat by themselves. Their money is set aside first, they show under "Coming up", and they appear in Your day the day before and on the day they're due.
-- On payday, Stratas reminds you to put your savings aside. What you put aside fills your savings goals in Progress.
-- See where your money went since payday, and your spending week by week or month by month.
-- Spent more than today's share? No problem: it's spread over the days until payday, a little from each.
-- Change your pay, payday, savings, bills and categories any time with the button at the top of Money. If you move your payday in the middle of the month, the money from your last payday still lasts until the new one.
-
-# Changed
-- Amounts are written the way your currency does it, like 1.200 lei or $1,200.
-- The sliders for pay, savings and savings goals now fit your currency, so bigger numbers are easy to set.
-- Setup now asks how much comes in each payday.
+# Debts
+- Money now has a place for debts: loans, cards, and money you owe people. Each one shows what's left, how much you've paid off, and roughly when you'll be free of it.
+- Add the interest and the monthly payment, and the payments are set aside from what's safe to spend, just like bills. If a payment is already one of your bills, it's only counted once.
+- Tap "Paid" when a payment goes out, or "Pay extra" when you pay more. The interest part is taken into account for you.
+- A slider shows how much sooner a debt ends, and how much interest you save, if you pay a little more each month.
+- With several debts, choose to pay the highest interest first (it costs the least) or the smallest first (each one is gone sooner). Stratas shows the difference. When one is paid off, its payment moves on to the next.
+- When extra money comes in, you can put part of it toward a debt. A debt with interest is suggested first, but you decide.
+- Turn a debt into a goal in Progress, and it fills in as you pay it off.
+- Money people owe you has its own list. Tap "Got some back" when they pay, and it's added to what you can spend.
+- All dates and interest amounts are estimates. Update what's left from your bank now and then to keep them close.
