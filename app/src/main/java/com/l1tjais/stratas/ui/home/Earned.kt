@@ -1,0 +1,66 @@
+package com.l1tjais.stratas.ui.home
+
+import com.l1tjais.stratas.data.Answers
+import com.l1tjais.stratas.data.Days
+import com.l1tjais.stratas.data.Q
+import com.l1tjais.stratas.learn.Insights
+import com.l1tjais.stratas.ui.SkyLife
+import java.time.LocalDate
+
+/**
+ * The real things you did on a day. Only what you actually did counts:
+ * nothing is guessed, and a quiet day takes nothing away.
+ */
+fun doneThings(a: Answers, d: Days, ins: Insights?, day: LocalDate): List<String> = buildList {
+    if (d.text(Days.ONE_DONE, day) == "yes") add("your one thing")
+    val habits = a.list(Q.HABITS_BUILD)
+    d.doneHabits(day).count { it in habits }.takeIf { it > 0 }?.let { add(if (it == 1) "a habit" else "$it habits") }
+    d.plans(day).count { it["done"] == "yes" }.takeIf { it > 0 }?.let { add(if (it == 1) "a plan" else "$it plans") }
+    val water = d.int(Days.WATER, day) ?: 0
+    if (water > 0 && water >= (a.int(Q.WATER_GOAL) ?: 8)) add("your water")
+    if (d.int(Days.MOOD, day) != null) add("a mood check-in")
+    if (d.text(Days.EVENING, day) == "done") add("an evening look-back")
+    if (d.text(Days.MORNING, day) == "done") add("a planned morning")
+    // Phone time counts only once the day is over, and only when it stayed under your goal.
+    val goal = a.float(Q.SCREEN_GOAL)?.let { (it * 3_600_000).toLong() }
+    val ms = ins?.perDay?.firstOrNull { it.date == day }?.screenMs
+    if (day.isBefore(LocalDate.now()) && goal != null && ms != null && ms in 1..goal) add("phone time under your goal")
+}
+
+/** A good day is one with at least two real things done. */
+private fun good(a: Answers, d: Days, ins: Insights?, day: LocalDate) = doneThings(a, d, ins, day).size >= 2
+
+/** Good days in a row, up to and including today once today is good. */
+fun goodStreak(a: Answers, d: Days, ins: Insights?): Int {
+    var day = LocalDate.now()
+    if (!good(a, d, ins, day)) day = day.minusDays(1)
+    var n = 0
+    while (n < 60 && good(a, d, ins, day)) { n++; day = day.minusDays(1) }
+    return n
+}
+
+/**
+ * What grows in the sky: a tree on the hills for each good day in a row,
+ * a flower for each thing done today, and birds once your one thing is done.
+ */
+fun skyLife(a: Answers, d: Days, ins: Insights?): SkyLife {
+    val today = doneThings(a, d, ins, LocalDate.now())
+    return SkyLife(
+        trees = goodStreak(a, d, ins).coerceAtMost(9),
+        flowers = today.size.coerceAtMost(8),
+        birds = if (d.text(Days.ONE_DONE) == "yes") 3 else 0,
+    )
+}
+
+/** In plain words, what the sky is showing and why. */
+fun skyStory(a: Answers, d: Days, ins: Insights?): String {
+    val life = skyLife(a, d, ins)
+    val today = doneThings(a, d, ins, LocalDate.now())
+    val parts = buildList {
+        if (life.trees > 0) add(if (life.trees == 1) "1 tree for a good day" else "${life.trees} trees for ${life.trees} good days in a row")
+        if (today.isNotEmpty()) add("${today.size} ${if (today.size == 1) "flower" else "flowers"} for today: ${today.joinToString(", ")}")
+        if (life.birds > 0) add("birds because your one thing is done")
+    }
+    return if (parts.isEmpty()) "Your sky grows with what you do: flowers for each thing done today, trees for good days in a row."
+    else "Your sky: " + parts.joinToString("; ") + "."
+}

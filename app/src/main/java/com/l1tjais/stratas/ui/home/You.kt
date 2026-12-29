@@ -23,6 +23,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.ArrowDownward
+import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material3.IconButton
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Palette
@@ -98,14 +104,8 @@ fun YouPage(board: Board, phase: SkyPhase, updateState: UpdateState, actions: Sh
                 board[Board.SKY] = SkySize.entries.firstOrNull { it.label == pick }?.name
             }
 
-            Setting("Tabs", "Today and You always stay. Pick up to three more.")
-            val options = Tab.entries.filter { it.movable && (it.area == null || a.hasArea(it.area)) }
-            val chosen = board.tabs(a).filter { it.movable }
-            Pills(options.map { it.label }, { l -> chosen.any { it.label == l } }) { l ->
-                val t = options.first { it.label == l }
-                val next = if (t in chosen) chosen - t else if (chosen.size < 3) chosen + t else chosen
-                board.setList(Board.TABS, next.map { it.name }.ifEmpty { listOf("none") })
-            }
+            Setting("Tabs", "Turn on as many as you like and put them in any order. Today and You always stay. When they don't all fit, swipe the bar sideways.")
+            TabChooser(board)
 
             Setting("Cards on Today")
             SoftButton("Arrange cards", onArrange)
@@ -131,6 +131,45 @@ fun YouPage(board: Board, phase: SkyPhase, updateState: UpdateState, actions: Sh
 
         UpdateCard(updateState, actions.onCheckForUpdates, actions.onUpdate, actions.onAllowInstalls)
         Text("Version ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodySmall, color = c.subtext, modifier = Modifier.padding(start = 6.dp))
+    }
+}
+
+/** Your tabs in order, with arrows to move them, then the ones you can add. */
+@Composable
+private fun TabChooser(board: Board) {
+    val env = LocalEnv.current
+    val c = Stratas.colors
+    val chosen = board.tabs(env.answers)
+    val others = availableTabs(env.answers).filter { it !in chosen }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        chosen.forEachIndexed { i, t ->
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.chip).padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(t.icon, null, tint = c.accent, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(12.dp))
+                Text(t.label, style = MaterialTheme.typography.titleSmall, color = c.text, modifier = Modifier.weight(1f), maxLines = 1)
+                IconButton({ board.saveTabs(chosen.toMutableList().apply { add(i - 1, removeAt(i)) }) }, enabled = i > 0) {
+                    Icon(Icons.Outlined.ArrowUpward, "Move ${t.label} earlier", tint = if (i > 0) c.text else c.subtext.copy(alpha = 0.3f), modifier = Modifier.size(20.dp))
+                }
+                IconButton({ board.saveTabs(chosen.toMutableList().apply { add(i + 1, removeAt(i)) }) }, enabled = i < chosen.lastIndex) {
+                    Icon(Icons.Outlined.ArrowDownward, "Move ${t.label} later", tint = if (i < chosen.lastIndex) c.text else c.subtext.copy(alpha = 0.3f), modifier = Modifier.size(20.dp))
+                }
+                if (t.removable) {
+                    IconButton({ board.saveTabs(chosen - t) }) { Icon(Icons.Outlined.Close, "Remove ${t.label}", tint = c.subtext, modifier = Modifier.size(20.dp)) }
+                } else {
+                    // Today and You stay; a lock in the same spot keeps the rows lined up.
+                    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Lock, "${t.label} always stays", tint = c.subtext.copy(alpha = 0.5f), modifier = Modifier.size(16.dp)) }
+                }
+            }
+        }
+        if (others.isNotEmpty()) {
+            Spacer(Modifier.height(4.dp))
+            Pills(others.map { "+ " + it.label }, { false }) { l -> val add = others.first { "+ " + it.label == l }
+                // New tabs go just before You when You is last, so You stays at the end.
+                board.saveTabs(if (chosen.last() == Tab.You) chosen.dropLast(1) + add + Tab.You else chosen + add) }
+        }
     }
 }
 

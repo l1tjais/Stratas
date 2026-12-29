@@ -116,6 +116,7 @@ val LocalTint = compositionLocalOf { Color.Unspecified }
 @Composable
 fun ColumnScope.CardBody(kind: CardKind, wide: Boolean) {
     when (kind) {
+        CardKind.Day -> DayBody(wide)
         CardKind.ScreenTime -> ScreenTimeBody(wide)
         CardKind.Instead -> InsteadBody(wide)
         CardKind.Goal -> GoalBody(wide)
@@ -488,7 +489,7 @@ private fun ColumnScope.PlansBody(wide: Boolean) {
             ) {
                 Icon(if (done) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked, null, tint = if (done) tint else c.subtext, modifier = Modifier.size(22.dp))
                 Spacer(Modifier.width(10.dp))
-                Text(p["text"] ?: "", style = MaterialTheme.typography.bodyLarge, color = if (done) c.subtext else c.text, maxLines = if (wide) 2 else 1, overflow = TextOverflow.Ellipsis)
+                Text(listOfNotNull(p["time"], p["text"]).joinToString("  "), style = MaterialTheme.typography.bodyLarge, color = if (done) c.subtext else c.text, maxLines = if (wide) 2 else 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -497,7 +498,10 @@ private fun ColumnScope.PlansBody(wide: Boolean) {
         Spacer(Modifier.weight(1f))
         MiniPill("+ Add", { adding = true }, filled = plans.isEmpty())
     }
-    if (adding) TextDialog("A plan for today", "Like: call mum, gym at 6") { t -> adding = false; t?.let { env.days.setPlans(plans + mapOf("text" to it)) } }
+    if (adding) PlanDialog { t, time ->
+        adding = false
+        if (t != null) env.days.setPlans(sortPlans(plans + buildMap { put("text", t); time?.let { put("time", it) } }))
+    }
 }
 
 val Moods = listOf(
@@ -563,4 +567,103 @@ fun TextDialog(title: String, placeholder: String, initial: String? = null, sugg
         confirmButton = { AccentButton("Save", { onDone(text.trim().takeIf { it.isNotEmpty() }) }) },
         dismissButton = { TextButton({ onDone(null) }) { Text("Cancel", color = c.subtext) } },
     )
+}
+
+// ---------- Your day in one line ----------
+
+/** One thing on today's line. [time] and [end] are minutes after midnight; untimed things have none. */
+private class DayItem(val time: Int?, val label: String, val icon: ImageVector?, val done: Boolean, val end: Int? = null)
+
+private fun minutes(t: String?) = parseTime(t)?.let { it.hour * 60 + it.minute }
+
+private val ShortDays = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ColumnScope.DayBody(wide: Boolean) {
+    val env = LocalEnv.current
+    val c = Stratas.colors
+    val tint = LocalTint.current
+    val a = env.answers
+    val d = env.days
+    val nowT = java.time.LocalTime.now()
+    val now = nowT.hour * 60 + nowT.minute
+    val wake = minutes(a[Q.WAKE]) ?: 7 * 60
+    var sleep = minutes(a[Q.SLEEP]) ?: 23 * 60
+    if (sleep <= wake) sleep += 1440
+    // Times after midnight belong to the end of today's line.
+    fun onLine(m: Int) = if (m < wake) m + 1440 else m
+    val nowOn = onLine(now)
+
+    val items = buildList {
+        add(DayItem(wake, "Wake up", null, nowOn > wake))
+        val today = ShortDays[java.time.LocalDate.now().dayOfWeek.value - 1]
+        val ws = minutes(a[Q.WORK_START])
+        val we = minutes(a[Q.WORK_END])
+        if (today in a.list(Q.WORK_DAYS) && ws != null && we != null) {
+            add(DayItem(onLine(ws), "${a[Q.OCCUPATION] ?: "Work"} until ${a[Q.WORK_END]}", null, nowOn > onLine(we), onLine(we)))
+        }
+        d.plans().forEach { p -> add(DayItem(minutes(p["time"])?.let(::onLine), p["text"] ?: "", null, p["done"] == "yes")) }
+        add(DayItem(sleep, "Bed", null, false))
+        d.text(Days.ONE)?.let { add(DayItem(null, it, CardKind.Goal.icon, d.text(Days.ONE_DONE) == "yes")) }
+        val done = d.doneHabits()
+        a.list(Q.HABITS_BUILD).forEach { add(DayItem(null, it, CardKind.Habits.icon, it in done)) }
+        nextBirthday(a)?.takeIf { it.inDays == 0L }?.let { add(DayItem(null, "${it.name}'s birthday", Icons.Outlined.Cake, false)) }
+        a[Q.PAYDAY]?.toIntOrNull()?.takeIf { a[Q.PAY_RHYTHM] == "Once a month" && daysUntilPayday(java.time.LocalDate.now(), it) == 0L }
+            ?.let { add(DayItem(null, "Payday", CardKind.Money.icon, false)) }
+    }
+    val timed = items.filter { it.time != null }.sortedBy { it.time }
+    val anytime = items.filter { it.time == null }
+
+    // The line: your day from waking to bed, work as a soft band, plans as dots, the sun where you are now.
+    val span = (sleep - wake).toFloat()
+    fun x(m: Int) = ((m - wake) / span).coerceIn(0f, 1f)
+    val track = c.chip
+    val faded = c.subtext.copy(alpha = 0.5f)
+    Canvas(Modifier.fillMaxWidth().height(16.dp)) {
+        val y = size.height / 2
+        val r = 6.dp.toPx()
+        val w = size.width - 2 * r
+        drawLine(track, Offset(r, y), Offset(r + w, y), 4.dp.toPx(), StrokeCap.Round)
+        drawLine(tint.copy(alpha = 0.75f), Offset(r, y), Offset(r + w * x(nowOn), y), 4.dp.toPx(), StrokeCap.Round)
+        timed.forEach { it ->
+            if (it.end != null) drawLine(tint.copy(alpha = 0.35f), Offset(r + w * x(it.time!!), y), Offset(r + w * x(it.end), y), 10.dp.toPx(), StrokeCap.Round)
+        }
+        timed.forEach { it ->
+            if (it.end == null) drawCircle(if (it.done) faded else tint, 4.dp.toPx(), Offset(r + w * x(it.time!!), y))
+        }
+        drawCircle(Color(0xFFF6D58E), r, Offset(r + w * x(nowOn), y))
+    }
+    Spacer(Modifier.height(10.dp))
+    if (!wide) {
+        val next = timed.firstOrNull { !it.done && it.time!! >= nowOn } ?: timed.last()
+        Small("Next: ${hhmm(next.time!!)} ${next.label}", 2)
+        return
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        // Timed things in order, then things for any time today, and bed to close the day.
+        val bed = timed.first { it.label == "Bed" && it.time == sleep }
+        (timed.filter { it !== bed } + anytime + bed).forEach { item -> DayChip(item, tint) }
+    }
+}
+
+private fun hhmm(m: Int) = "%02d:%02d".format((m / 60) % 24, m % 60)
+
+/** One thing on the day. Done things fade back. */
+@Composable
+private fun DayChip(item: DayItem, tint: Color) {
+    val c = Stratas.colors
+    val alpha = if (item.done) 0.45f else 1f
+    Row(
+        Modifier.clip(RoundedCornerShape(50)).background(c.chip.copy(alpha = if (item.done) 0.5f else 1f)).padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        when {
+            item.done -> Icon(Icons.Outlined.CheckCircle, null, tint = tint.copy(alpha = alpha), modifier = Modifier.size(14.dp))
+            item.time != null -> Text(hhmm(item.time), style = MaterialTheme.typography.bodySmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = tint)
+            item.icon != null -> Icon(item.icon, null, tint = tint, modifier = Modifier.size(14.dp))
+        }
+        Spacer(Modifier.width(6.dp))
+        Text(item.label, style = MaterialTheme.typography.bodyMedium, color = c.text.copy(alpha = alpha), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }
