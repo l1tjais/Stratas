@@ -56,6 +56,7 @@ import com.l1tjais.stratas.ui.setup.Area
 import com.l1tjais.stratas.ui.setup.OnePill
 import com.l1tjais.stratas.ui.setup.Pills
 import com.l1tjais.stratas.ui.setup.hasArea
+import com.l1tjais.stratas.limits.LimitsCard
 import com.l1tjais.stratas.update.UpdateState
 
 /** You: how Stratas looks and behaves, your answers, and updates. */
@@ -109,6 +110,8 @@ fun YouPage(board: Board, phase: SkyPhase, updateState: UpdateState, actions: Sh
             Setting("Cards on Today")
             SoftButton("Arrange cards", onArrange)
         }
+
+        LimitsCard()
 
         StratasCard {
             SectionLabel("About you", Icons.Outlined.Person)
