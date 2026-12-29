@@ -120,9 +120,12 @@ fun GoalEditor(answers: Answers, start: Goal?, isNew: Boolean, stepIdeas: List<S
                     Question("Where you start", "Your weight now. New weigh-ins fill in the rest.") {
                         ValueSlider(from?.times(f), center * f, (center - 40f) * f..(center + 40f) * f, 0.5f, { weightText(it / f, u) }, { from = it / f })
                     }
-                    Question("Where you want to be") {
-                        ValueSlider(to?.times(f), (from ?: center) * f, (center - 40f) * f..(center + 40f) * f, 0.5f, { weightText(it / f, u) }, { to = it / f },
-                            detail = { v -> from?.let { s -> val w = kotlin.math.abs(v / f - s); if (w < 0.25f) "" else "${weightText(w, u)} ${if (v / f < s) "less" else "more"}, about ${Math.round(w / 0.5f)} weeks at a steady pace" } ?: "" })
+                    // Never lower than a healthy weight for your height.
+                    val floor = com.l1tjais.stratas.health.healthyMinKg(answers.float(Q.HEIGHT))
+                    val lo = maxOf(center - 40f, floor)
+                    Question("Where you want to be", "Stratas won't go below ${weightText(floor, u)}, the low end of a healthy weight for your height.") {
+                        ValueSlider(to?.coerceAtLeast(lo)?.times(f), (from ?: center).coerceAtLeast(lo) * f, lo * f..maxOf(center + 40f, lo + 10f) * f, 0.5f, { weightText(it / f, u) }, { to = (it / f).coerceAtLeast(floor) },
+                            detail = { v -> from?.let { s -> val w = kotlin.math.abs(v / f - s); if (w < 0.25f) "" else "${weightText(w, u)} ${if (v / f < s) "less" else "more"}, about ${com.l1tjais.stratas.health.gentleWeeks(s, v / f)} weeks at a gentle pace" } ?: "" })
                     }
                 }
                 GoalKind.Screen -> {
@@ -132,6 +135,30 @@ fun GoalEditor(answers: Answers, start: Goal?, isNew: Boolean, stepIdeas: List<S
                     Question("Where you want to be") {
                         ValueSlider(to, 2f, 0.25f..10f, 0.25f, { "${hours(it)} a day" }, { to = it },
                             detail = { v -> from?.let { s -> if (s > v) "${hours((s - v) * 7)} back each week" else "That's not less than now" } ?: "" })
+                    }
+                }
+                GoalKind.Walk -> {
+                    Question("Where you start", "Steps a day now. Your phone fills in the real number.") {
+                        ValueSlider(from, 5000f, 0f..25000f, 250f, { "${com.l1tjais.stratas.health.stepsWords(it.toInt())} steps" }, { from = it })
+                    }
+                    Question("Where you want to be") {
+                        ValueSlider(to, (answers.int(Q.STEPS_GOAL) ?: 8000).toFloat(), 1000f..25000f, 250f, { "${com.l1tjais.stratas.health.stepsWords(it.toInt())} steps" }, { to = it })
+                    }
+                }
+                GoalKind.Sleep -> {
+                    Question("Where you start", "Hours a night now. Your nights fill in the real number.") {
+                        ValueSlider(from, 6.5f, 3f..11f, 0.25f, { "${hours(it)} a night" }, { from = it })
+                    }
+                    Question("Where you want to be") {
+                        ValueSlider(to, answers.float(Q.SLEEP_GOAL) ?: 8f, 5f..10f, 0.25f, { "${hours(it)} a night" }, { to = it })
+                    }
+                }
+                GoalKind.Moves -> {
+                    Question("Where you start", "Workouts in a normal week now.") {
+                        ValueSlider(from ?: 0f, 0f, 0f..14f, 1f, { "${it.toInt()} a week" }, { from = it })
+                    }
+                    Question("Where you want to be") {
+                        ValueSlider(to, 3f, 1f..14f, 1f, { "${it.toInt()} a week" }, { to = it })
                     }
                 }
                 GoalKind.Money -> {
@@ -247,6 +274,9 @@ fun GoalEditor(answers: Answers, start: Goal?, isNew: Boolean, stepIdeas: List<S
 private fun placeholder(k: GoalKind) = when (k) {
     GoalKind.Weight -> "Reach 80 kg"
     GoalKind.Screen -> "Phone time down to 2h a day"
+    GoalKind.Walk -> "8,000 steps a day"
+    GoalKind.Sleep -> "Sleep 8 hours a night"
+    GoalKind.Moves -> "3 workouts a week"
     GoalKind.Money -> "Save for a trip"
     GoalKind.Habit -> "Walk on 20 days"
     GoalKind.Number -> "Read 6 books"
@@ -257,6 +287,9 @@ private fun placeholder(k: GoalKind) = when (k) {
 private fun defaults(k: GoalKind, a: Answers): Pair<Float?, Float?> = when (k) {
     GoalKind.Weight -> a.float(Q.WEIGHT) to a.float(Q.GOAL_WEIGHT)
     GoalKind.Screen -> a.float(Q.SCREEN_NOW) to a.float(Q.SCREEN_GOAL)
+    GoalKind.Walk -> null to a.int(Q.STEPS_GOAL)?.toFloat()
+    GoalKind.Sleep -> null to a.float(Q.SLEEP_GOAL)
+    GoalKind.Moves -> 0f to 3f
     GoalKind.Money -> 0f to a.float(Q.SAVE_GOAL)?.times(3)
     GoalKind.Habit -> 0f to 20f
     GoalKind.Number -> 0f to null

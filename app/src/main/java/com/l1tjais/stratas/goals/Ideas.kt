@@ -25,6 +25,8 @@ fun Sources.ideas(goals: Goals, topApp: String? = null): List<Idea> {
         when (g.kind) {
             GoalKind.Weight -> "weight"
             GoalKind.Screen -> "screen"
+            GoalKind.Walk -> "walk"
+            GoalKind.Sleep -> "sleep"
             GoalKind.Money -> "money"
             GoalKind.Habit -> g.habit?.let { "habit:$it" }
             else -> null
@@ -35,11 +37,11 @@ fun Sources.ideas(goals: Goals, topApp: String? = null): List<Idea> {
         // Weight: from your latest weight (or your setup answer) to your goal weight, about half a kilo a week.
         val goalW = a.float(Q.GOAL_WEIGHT)
         val nowW = weights().lastOrNull()?.second ?: a.float(Q.WEIGHT)
-        if (goalW != null && nowW != null && abs(nowW - goalW) >= 0.5f) {
+        if (!hideWeight && goalW != null && nowW != null && abs(nowW - goalW) >= 0.5f && goalW >= com.l1tjais.stratas.health.healthyMinKg(a.float(Q.HEIGHT))) {
             val losing = goalW < nowW
-            val weeks = ceil(abs(nowW - goalW) / 0.5f).toLong().coerceIn(4, 52)
+            val weeks = com.l1tjais.stratas.health.gentleWeeks(nowW, goalW).toLong().coerceIn(4, 104)
             val g = Goal(title = "Reach ${weightText(if (u.metric) goalW else Math.round(goalW * 2.20462f) / 2.20462f, u)}", kind = GoalKind.Weight, start = nowW, target = goalW, due = today.plusWeeks(weeks), tint = "Rose", from = "weight")
-            add(Idea("weight", g, if (u.metric) "To your goal weight, at a steady half a kilo a week." else "To your goal weight, at a steady pound a week.", if (losing) listOf(
+            add(Idea("weight", g, "To your goal weight, at a gentle ${weightText(com.l1tjais.stratas.health.gentlePace(nowW), u)} a week.", if (losing) listOf(
                 "Log your weight every Monday morning",
                 "Swap one sugary drink a day for water",
                 "Walk 20 minutes after dinner, 3 times this week",
@@ -48,6 +50,28 @@ fun Sources.ideas(goals: Goals, topApp: String? = null): List<Idea> {
                 "Log your weight every Monday morning",
                 "Add one extra meal or snack with protein each day",
                 "Plan three days of meals ahead",
+            )))
+        }
+        // Steps: from what you really walk now to your daily goal.
+        val stepsGoal = a.int(Q.STEPS_GOAL)
+        val nowSteps = recentSteps()
+        if (stepsGoal != null && nowSteps != null && stepsGoal - nowSteps >= 500) {
+            val g = Goal(title = "${com.l1tjais.stratas.health.stepsWords(stepsGoal)} steps a day", kind = GoalKind.Walk, start = nowSteps, target = stepsGoal.toFloat(), due = today.plusWeeks(8), tint = "Sky", from = "walk")
+            add(Idea("walk", g, "You walk about ${com.l1tjais.stratas.health.stepsWords(Math.round(nowSteps))} steps a day now.", listOf(
+                "Walk 10 minutes after lunch",
+                "Take the stairs once a day",
+                "Get off one stop early, or park further away",
+            )))
+        }
+        // Sleep: when sleeping better matters to you and the nights are shorter than your goal.
+        val sleepGoal = a.float(Q.SLEEP_GOAL)
+        val nowSleep = recentSleep()
+        if ("Sleep better" in a.list(Q.HEALTH_FOCUS) && sleepGoal != null && nowSleep != null && sleepGoal - nowSleep >= 0.25f) {
+            val g = Goal(title = "Sleep ${hours(sleepGoal)} a night", kind = GoalKind.Sleep, start = nowSleep, target = sleepGoal, due = today.plusWeeks(6), tint = "Lavender", from = "sleep")
+            add(Idea("sleep", g, "You sleep about ${hours(nowSleep)} a night now.", listOf(
+                "Go to bed 15 minutes earlier this week",
+                "Charge your phone outside the bedroom",
+                "Same wake-up time every day, weekends too",
             )))
         }
         // Phone time: from what you really use now (or your guess) to your goal.
@@ -101,6 +125,9 @@ fun Sources.ideas(goals: Goals, topApp: String? = null): List<Idea> {
 fun Goal.stepIdeas(a: com.l1tjais.stratas.data.Answers): List<String> = when (kind) {
     GoalKind.Weight -> listOf("Log your weight on Monday", "Walk 20 minutes after dinner", "Swap one sugary drink for water", "Cook at home three nights this week", "Plan tomorrow's lunch tonight", "Go to bed 30 minutes earlier")
     GoalKind.Screen -> listOf("Turn off notifications for one app", "Charge the phone outside the bedroom", "Delete one app you don't need", "No phone at meals today", "Grey mode after 9 pm", "Leave the phone in another room for an hour")
+    GoalKind.Walk -> listOf("Walk 10 minutes after a meal", "Take the stairs today", "Walk while you're on a call", "Get off one stop early")
+    GoalKind.Sleep -> listOf("Bed 15 minutes earlier tonight", "Phone charging outside the bedroom", "No screens for the last half hour", "Same wake-up time all week")
+    GoalKind.Moves -> listOf("Pick two days for a workout this week", "Lay out your clothes the night before", "A 10-minute home workout today", "Ask someone to join you")
     GoalKind.Money -> listOf("Move money to savings on payday", "Check your bank balance once this week", "Cancel one subscription", "Cook instead of ordering once", "Sell one thing you don't use")
     GoalKind.Habit -> listOf("Pick a set time for it", "Put what you need for it out the night before", "Do two minutes of it today", "Pair it with something you already do")
     GoalKind.Number, GoalKind.Steps -> emptyList()

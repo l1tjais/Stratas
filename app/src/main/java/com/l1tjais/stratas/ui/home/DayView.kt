@@ -25,6 +25,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.Cake
+import androidx.compose.material.icons.outlined.DirectionsRun
+import com.l1tjais.stratas.health.moves
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.EventNote
 import androidx.compose.material.icons.outlined.Flag
@@ -138,6 +140,10 @@ fun buildDay(env: Env, board: Board): DayPlan {
         val doneHabits = d.doneHabits()
         a.list(Q.HABITS_BUILD).forEach { h ->
             add(DayEntry("habit:$h", mins(board.habitTime(h))?.let(::onLine), h, Icons.Outlined.Repeat, Tint.Coral, h in doneHabits, toggle = { d.toggleHabit(h) }, habit = h))
+        }
+        // Workouts, at the time they happened, each counted once.
+        if (a.hasArea(com.l1tjais.stratas.ui.setup.Area.Health)) d.moves(today).forEachIndexed { i, m ->
+            add(DayEntry("move$i", m.time?.let { mins(it.toString().take(5)) }?.let(::onLine), "${m.type} · ${m.minutes} min", Icons.Outlined.DirectionsRun, Tint.Sage, true))
         }
         nextBirthday(a, today)?.takeIf { it.inDays == 0L }?.let { add(DayEntry("bday", null, "${it.name}'s birthday", Icons.Outlined.Cake, Tint.Rose, d.text("bday_seen") == it.name)) }
         val money = env.money

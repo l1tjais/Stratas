@@ -43,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.l1tjais.stratas.data.Answers
 import com.l1tjais.stratas.data.Days
+import com.l1tjais.stratas.health.sleepMinutes
 import com.l1tjais.stratas.data.Q
 import com.l1tjais.stratas.ui.AccentButton
 import com.l1tjais.stratas.ui.SoftButton
@@ -139,7 +140,9 @@ fun MomentSheet(moment: Moment, onClose: () -> Unit) {
 }
 
 private fun morningSteps(a: Answers, d: Days): List<Step> = buildList {
-    add(Step("How did you sleep?", null) {
+    // How long comes from your phone or watch, if it shared it; how well is yours to say.
+    val slept = if (a.hasArea(Area.Health)) d.sleepMinutes() else null
+    add(Step("How did you sleep?", slept?.let { "${com.l1tjais.stratas.health.sleepWords(it)} last night." }) {
         ValueSlider(
             d.int(Days.SLEPT)?.toFloat(), 3f, 1f..5f, 1f, { SleepWords[it.toInt() - 1] }, { d.put(Days.SLEPT, it.toInt()) },
             ends = "Badly" to "Really well",

@@ -258,6 +258,8 @@ fun GoalCard(goals: Goals, src: Sources, g: Goal, compact: Boolean = false, onOp
             r.hasData && r.now != null -> "Now ${g.show(r.now, u)}"
             g.kind == GoalKind.Weight -> "Log your weight to start the line"
             g.kind == GoalKind.Screen -> if (env.access) "Fills in after two days of phone use" else "Allow usage access to fill this in"
+            g.kind == GoalKind.Walk -> "Fills in after two days of steps"
+            g.kind == GoalKind.Sleep -> "Fills in after two nights of sleep"
             else -> null
         }
         Text(listOfNotNull(now, g.left(r, u)).joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = c.subtext)

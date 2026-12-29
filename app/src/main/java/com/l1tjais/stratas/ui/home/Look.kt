@@ -6,6 +6,8 @@ import androidx.compose.material.icons.outlined.EventNote
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.MonitorWeight
+import androidx.compose.material.icons.outlined.DirectionsWalk
+import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Timeline
@@ -23,6 +25,7 @@ import com.l1tjais.stratas.ui.SkyPhase
 import com.l1tjais.stratas.ui.Stratas
 import com.l1tjais.stratas.ui.setup.Area
 import com.l1tjais.stratas.ui.setup.hasArea
+import com.l1tjais.stratas.health.healthHidden
 
 /** Soft sunrise colors you can give the app, or a single card. One shade for Dusk, a deeper one for Daybreak. */
 enum class Tint(val label: String, val dark: Color, val light: Color) {
@@ -59,7 +62,9 @@ enum class CardKind(val title: String, val icon: ImageVector, val area: Area?, v
     Learning("What I'm learning", Icons.Outlined.Insights, null, Tint.Sky, "Your busiest hour and biggest pull"),
     Habits("Habits", Icons.Outlined.Repeat, Area.Habits, Tint.Coral, "Tick off today's habits"),
     Water("Water", Icons.Outlined.WaterDrop, Area.Health, Tint.Sky, "Glasses today"),
-    Weight("Weight", Icons.Outlined.MonitorWeight, Area.Health, Tint.Rose, "Where you are and your goal"),
+    Weight("Weight", Icons.Outlined.MonitorWeight, Area.Health, Tint.Rose, "Your trend and your goal"),
+    Steps("Steps", Icons.Outlined.DirectionsWalk, Area.Health, Tint.Sky, "Today's steps against your goal"),
+    Sleep("Sleep", Icons.Outlined.Bedtime, Area.Health, Tint.Lavender, "Last night, and your week"),
     Money("Money", Icons.Outlined.AccountBalanceWallet, Area.Money, Tint.Gold, "Payday and your daily budget"),
     People("People", Icons.Outlined.People, Area.People, Tint.Rose, "Next birthday, people who matter"),
     Plans("Today's plans", Icons.Outlined.EventNote, Area.Plans, Tint.Lavender, "Up to three things for today"),
@@ -78,7 +83,17 @@ fun Board.cards(a: Answers): List<Placed> {
         Placed(kind, p.getOrNull(1) == "wide", Tint.entries.firstOrNull { it.name == p.getOrNull(2) } ?: kind.tint)
     }
     val list = if (this[Board.CARDS] != null) saved else defaultCards(a)
-    return list.filter { it.kind.available(a) }
+    // A hidden part of health stays hidden on Today too.
+    return list.filter { it.kind.available(a) && it.kind.healthPart()?.let { p -> healthHidden(p) } != true }
+}
+
+/** Which part of the Health page a card belongs to, so hiding that part hides the card. */
+fun CardKind.healthPart(): com.l1tjais.stratas.health.HealthPart? = when (this) {
+    CardKind.Weight -> com.l1tjais.stratas.health.HealthPart.Weight
+    CardKind.Water -> com.l1tjais.stratas.health.HealthPart.Water
+    CardKind.Steps -> com.l1tjais.stratas.health.HealthPart.Steps
+    CardKind.Sleep -> com.l1tjais.stratas.health.HealthPart.Sleep
+    else -> null
 }
 
 /** Once, for layouts arranged before the "Your day" card existed: put it on top, where the day line was. */
@@ -97,7 +112,14 @@ fun Board.saveCards(cards: List<Placed>) =
 fun defaultCards(a: Answers): List<Placed> {
     val focus = when (a[Q.FIRST_FOCUS]) {
         Area.Money.title -> CardKind.Money
-        Area.Health.title -> if ("Lose weight" in a.list(Q.HEALTH_FOCUS)) CardKind.Weight else CardKind.Water
+        Area.Health.title -> a.list(Q.HEALTH_FOCUS).let { f ->
+            when {
+                "Lose weight" in f -> CardKind.Weight
+                "Move more" in f -> CardKind.Steps
+                "Sleep better" in f -> CardKind.Sleep
+                else -> CardKind.Water
+            }
+        }
         Area.People.title -> CardKind.People
         Area.Habits.title -> CardKind.Habits
         Area.Plans.title -> CardKind.Plans

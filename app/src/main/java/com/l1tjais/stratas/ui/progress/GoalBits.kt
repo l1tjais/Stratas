@@ -66,6 +66,7 @@ import com.l1tjais.stratas.goals.Span
 import com.l1tjais.stratas.learn.History
 import com.l1tjais.stratas.ui.Stratas
 import com.l1tjais.stratas.ui.home.LocalEnv
+import com.l1tjais.stratas.health.healthHidden
 import com.l1tjais.stratas.ui.home.Tint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -89,7 +90,7 @@ fun rememberSources(): Sources {
     }
     val recent = env.insights?.perDay?.associate { it.date to it.screenMs } ?: emptyMap()
     return remember(saved, recent) {
-        Sources(env.days, env.answers, (saved + recent).mapValues { it.value / 3_600_000f })
+        Sources(env.days, env.answers, (saved + recent).mapValues { it.value / 3_600_000f }, env.board.healthHidden(com.l1tjais.stratas.health.HealthPart.Weight))
     }
 }
 
@@ -98,6 +99,9 @@ val Goal.tintColor: Color @Composable get() = (Tint.entries.firstOrNull { it.nam
 val Goal.defaultTint get() = when (kind) {
     GoalKind.Weight -> Tint.Rose
     GoalKind.Screen -> Tint.Gold
+    GoalKind.Walk -> Tint.Sky
+    GoalKind.Sleep -> Tint.Lavender
+    GoalKind.Moves -> Tint.Sage
     GoalKind.Money -> Tint.Gold
     GoalKind.Habit -> Tint.Coral
     GoalKind.Number -> Tint.Sky

@@ -34,6 +34,10 @@ import androidx.compose.material.icons.outlined.SentimentSatisfied
 import androidx.compose.material.icons.outlined.SentimentVeryDissatisfied
 import androidx.compose.material.icons.outlined.SentimentVerySatisfied
 import androidx.compose.material.icons.outlined.WaterDrop
+import androidx.compose.material.icons.outlined.DirectionsWalk
+import androidx.compose.material.icons.outlined.Bedtime
+import com.l1tjais.stratas.health.steps
+import com.l1tjais.stratas.health.sleepMinutes
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -95,6 +99,8 @@ class Env(
     /** Opens a money sheet, like "I spent", from anywhere. */
     val openMoney: (com.l1tjais.stratas.ui.money.MoneySheet) -> Unit = {},
     val money: com.l1tjais.stratas.data.Money? = null,
+    /** Opens a health sheet, like "a meal", from anywhere. */
+    val openHealth: (com.l1tjais.stratas.ui.health.HealthSheet) -> Unit = {},
 )
 
 val LocalEnv = compositionLocalOf<Env> { error("No Env") }
@@ -133,6 +139,8 @@ fun ColumnScope.CardBody(kind: CardKind, wide: Boolean) {
         CardKind.Habits -> HabitsBody(wide)
         CardKind.Water -> WaterBody(wide)
         CardKind.Weight -> WeightBody(wide)
+        CardKind.Steps -> StepsBody(wide)
+        CardKind.Sleep -> SleepBody(wide)
         CardKind.Money -> MoneyBody(wide)
         CardKind.People -> PeopleBody(wide)
         CardKind.Plans -> PlansBody(wide)
@@ -144,6 +152,7 @@ fun ColumnScope.CardBody(kind: CardKind, wide: Boolean) {
 fun CardKind.tapTarget(): Tab? = when (this) {
     CardKind.Learning, CardKind.ScreenTime, CardKind.Goals -> Tab.Progress
     CardKind.Money -> Tab.Money
+    CardKind.Weight, CardKind.Steps, CardKind.Sleep, CardKind.Water -> Tab.Health
     else -> null
 }
 
@@ -365,36 +374,95 @@ private fun ColumnScope.WeightBody(wide: Boolean) {
     val env = LocalEnv.current
     val a = env.answers
     val metric = a.metric()
-    val unit = if (metric) "kg" else "lb"
-    fun show(kg: Float) = "%.1f".format(Locale.US, if (metric) kg else kg * 2.20462f).removeSuffix(".0")
-    val logged = env.days.lastWeight()
-    val now = logged?.second ?: a.float(Q.WEIGHT)
+    val weights = env.days.weights()
+    // The trend, not the day's jump: a salty dinner shouldn't look like failure.
+    val trend = remember(weights) { com.l1tjais.stratas.health.weightTrend(weights) }
+    val now = trend.lastOrNull()?.trend
     val goal = a.float(Q.GOAL_WEIGHT)
-    var open by remember { mutableStateOf(false) }
+    fun w(kg: Float) = com.l1tjais.stratas.health.weightWords(kg, metric)
     if (now == null) {
-        Empty("Log your weight and watch the line move toward your goal.", "Log weight") { open = true }
-    } else {
-        Big("${show(now)} $unit")
-        Small(
-            when {
-                goal != null && kotlin.math.abs(now - goal) < 0.05f -> "You're at your goal"
-                goal != null -> "${show(kotlin.math.abs(now - goal))} $unit to go"
-                else -> if (logged != null) "Logged ${ago(logged.first)}" else "From your answers"
-            },
-        )
-        if (wide) Small(listOfNotNull(goal?.let { "Goal ${show(it)} $unit" }, a.float(Q.WEIGHT)?.takeIf { logged != null }?.let { "started at ${show(it)}" }, logged?.let { "logged ${ago(it.first)}" }).joinToString(", ").replaceFirstChar { it.uppercase() })
-        // Your logged weights as a line, with your goal as a dashed line once it's close enough to show.
-        val line = env.days.weights().takeLast(30).map { it.second }
-        if (line.size >= 2) {
-            Spacer(Modifier.height(10.dp))
-            val near = goal?.takeIf { g -> kotlin.math.abs(g - line.last()) <= (line.max() - line.min()).coerceAtLeast(2f) }
-            Sparkline(line, LocalTint.current, target = near)
-        }
-        Spacer(Modifier.height(12.dp))
-        Spacer(Modifier.weight(1f))
-        MiniPill("Log", { open = true })
+        Empty("Log your weight and see a calm trend toward your goal.", "Log weight") { env.openHealth(com.l1tjais.stratas.ui.health.HealthSheet.Weight) }
+        return
     }
-    if (open) WeightDialog(now ?: 70f, metric, onDismiss = { open = false }) { env.days.put(Days.WEIGHT, it); open = false }
+    Big(w(now))
+    val today = env.days.today()
+    val o = com.l1tjais.stratas.health.outlook(now, goal, com.l1tjais.stratas.health.weeklyPace(weights, today), today)
+    Small(
+        when {
+            o.heading == com.l1tjais.stratas.health.Heading.Reached -> "At your goal"
+            goal != null && o.eta != null && wide -> "Trend · ${w(o.left ?: 0f)} to go, around ${o.eta.format(java.time.format.DateTimeFormatter.ofPattern("MMM d", Locale.getDefault()))}"
+            goal != null -> "Trend · ${w(o.left ?: kotlin.math.abs(now - goal))} to go"
+            else -> "Your trend, logged ${ago(weights.last().first)}"
+        },
+    )
+    val line = trend.takeLast(30).map { it.trend }
+    if (line.size >= 2) {
+        Spacer(Modifier.height(10.dp))
+        val near = goal?.takeIf { g -> kotlin.math.abs(g - line.last()) <= (line.max() - line.min()).coerceAtLeast(2f) }
+        Sparkline(line, LocalTint.current, target = near)
+    }
+    Spacer(Modifier.height(12.dp))
+    Spacer(Modifier.weight(1f))
+    MiniPill("Log", { env.openHealth(com.l1tjais.stratas.ui.health.HealthSheet.Weight) })
+}
+
+/** A ring with a number: side by side on a wide card; stacked on a half card, so long numbers never break. */
+@Composable
+private fun RingNumber(fraction: Float, icon: ImageVector, value: String, line: String, wide: Boolean) {
+    val tint = LocalTint.current
+    val ring = @Composable { Ring(fraction, tint, if (wide) 60.dp else 52.dp, 6.dp) { Icon(icon, null, tint = tint, modifier = Modifier.size(20.dp)) } }
+    val number = @Composable {
+        androidx.compose.foundation.text.BasicText(
+            value, style = MaterialTheme.typography.headlineSmall.copy(color = Stratas.colors.text), maxLines = 1,
+            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 16.sp, maxFontSize = MaterialTheme.typography.headlineSmall.fontSize),
+        )
+    }
+    if (wide) Row(verticalAlignment = Alignment.CenterVertically) {
+        ring(); Spacer(Modifier.width(12.dp))
+        Column { number(); Small(line, 1) }
+    } else Column {
+        ring(); Spacer(Modifier.height(10.dp)); number(); Small(line, 1)
+    }
+}
+
+@Composable
+private fun ColumnScope.StepsBody(wide: Boolean) {
+    val env = LocalEnv.current
+    val d = env.days
+    val tint = LocalTint.current
+    val goal = env.answers.int(Q.STEPS_GOAL) ?: 8000
+    val n = d.steps()
+    if (n == null) {
+        Empty("Your steps, from Samsung Health or by hand.", "Open") { env.openTab(Tab.Health) }
+        return
+    }
+    RingNumber(n.toFloat() / goal, Icons.Outlined.DirectionsWalk, com.l1tjais.stratas.health.stepsWords(n), "of ${com.l1tjais.stratas.health.stepsWords(goal)}", wide)
+    if (wide) {
+        val today = d.today()
+        Spacer(Modifier.height(10.dp))
+        MiniBars((6 downTo 0).map { (d.steps(today.minusDays(it.toLong())) ?: 0).toFloat() }, tint, limit = goal.toFloat())
+    }
+    Spacer(Modifier.weight(1f))
+}
+
+@Composable
+private fun ColumnScope.SleepBody(wide: Boolean) {
+    val env = LocalEnv.current
+    val d = env.days
+    val tint = LocalTint.current
+    val goal = Math.round((env.answers.float(Q.SLEEP_GOAL) ?: 8f) * 60)
+    val m = d.sleepMinutes()
+    if (m == null) {
+        Empty("How long you slept, from your watch or by hand.", "Log sleep") { env.openHealth(com.l1tjais.stratas.ui.health.HealthSheet.Sleep) }
+        return
+    }
+    RingNumber(m.toFloat() / goal, Icons.Outlined.Bedtime, com.l1tjais.stratas.health.sleepWords(m), "last night", wide)
+    if (wide) {
+        val today = d.today()
+        Spacer(Modifier.height(10.dp))
+        MiniBars((6 downTo 0).map { (d.sleepMinutes(today.minusDays(it.toLong())) ?: 0) / 60f }, tint, limit = goal / 60f)
+    }
+    Spacer(Modifier.weight(1f))
 }
 
 private fun ago(d: LocalDate): String = when (val n = ChronoUnit.DAYS.between(d, LocalDate.now())) {

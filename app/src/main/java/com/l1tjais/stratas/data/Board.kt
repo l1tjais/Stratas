@@ -8,6 +8,8 @@ import org.json.JSONObject
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import com.l1tjais.stratas.health.myWeights
+import com.l1tjais.stratas.health.sharedWeights
 
 /** A small saved key-value store whose changes show on screen at once. Kept only on this phone. */
 open class KeyStore(context: Context, file: String) {
@@ -99,11 +101,13 @@ class Days private constructor(context: Context) : KeyStore(context, "days") {
     /** The newest weight you logged, and its day. */
     fun lastWeight(): Pair<LocalDate, Float>? = weights().lastOrNull()
 
-    /** Every weight you've logged, oldest first. */
-    fun weights(): List<Pair<LocalDate, Float>> = values.entries
-        .filter { it.key.endsWith("/$WEIGHT") }
-        .mapNotNull { e -> runCatching { LocalDate.parse(e.key.substringBefore('/')) to e.value.toFloat() }.getOrNull() }
-        .sortedBy { it.first }
+    /**
+     * One weight per day, oldest first: what you logged in Stratas, and on other days what your
+     * phone or scale shared. Each weigh-in counts once.
+     */
+    fun weights(): List<Pair<LocalDate, Float>> = com.l1tjais.stratas.health.dailyWeights(
+        myWeights(), sharedWeights().map { it.key.atStartOfDay() to it.value },
+    )
 
     companion object {
         const val WATER = "water"

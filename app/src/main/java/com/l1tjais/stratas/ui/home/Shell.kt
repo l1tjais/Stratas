@@ -48,6 +48,9 @@ import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.Savings
 import androidx.compose.material.icons.outlined.SelfImprovement
 import androidx.compose.material.icons.outlined.WaterDrop
+import androidx.compose.material.icons.outlined.Restaurant
+import androidx.compose.material.icons.outlined.DirectionsRun
+import com.l1tjais.stratas.health.healthHidden
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -144,6 +147,15 @@ fun MainShell(updateState: UpdateState, actions: ShellActions, phase: SkyPhase =
     var dayOpen by rememberSaveable { mutableStateOf(false) }
     var moneyOpen by rememberSaveable { mutableStateOf(false) }
     var moneySheet by remember { mutableStateOf<com.l1tjais.stratas.ui.money.MoneySheet?>(null) }
+    var healthOpen by rememberSaveable { mutableStateOf(false) }
+    var healthSheet by remember { mutableStateOf<com.l1tjais.stratas.ui.health.HealthSheet?>(null) }
+    // Steps, sleep, weight and workouts from Samsung Health, each time Stratas comes back to the front.
+    androidx.compose.runtime.LaunchedEffect(refresh) {
+        if (answers.hasArea(Area.Health)) {
+            runCatching { com.l1tjais.stratas.health.HealthLink.sync(context, days, board) }
+            com.l1tjais.stratas.health.autoTickHabits(answers, days)
+        }
+    }
     // A payday moved in the middle of a month: the money from the last real payday still counts until the new one.
     val money = remember { com.l1tjais.stratas.data.Money.get(context) }
     androidx.compose.runtime.LaunchedEffect(answers[Q.PAY_RHYTHM], answers[Q.PAYDAY], answers[Q.PAY_ANCHOR]) {
@@ -152,10 +164,11 @@ fun MainShell(updateState: UpdateState, actions: ShellActions, phase: SkyPhase =
         money.noticePlanChange(answers, days.today())
     }
     androidx.compose.runtime.LaunchedEffect(tab) { AppJournal.onScreen(tab.label) }
-    BackHandler(enabled = tab != Tab.Today || editing || dayOpen || moneyOpen) {
+    BackHandler(enabled = tab != Tab.Today || editing || dayOpen || moneyOpen || healthOpen) {
         when {
             dayOpen -> dayOpen = false
             moneyOpen -> moneyOpen = false
+            healthOpen -> healthOpen = false
             editing -> editing = false
             else -> tabName = Tab.Today.name
         }
@@ -174,12 +187,14 @@ fun MainShell(updateState: UpdateState, actions: ShellActions, phase: SkyPhase =
             // "Your day" and Money open even when they aren't one of your tabs.
             if (t == Tab.Day && Tab.Day !in tabs) dayOpen = true
             else if (t == Tab.Money && Tab.Money !in tabs) moneyOpen = true
+            else if (t == Tab.Health && Tab.Health !in tabs) healthOpen = true
             else tabName = t.name
         },
         close = { (context as? Activity)?.moveTaskToBack(true) },
         minute = minute,
         openMoney = { moneySheet = it },
         money = money,
+        openHealth = { healthSheet = it },
     )
     // Pages run all the way down behind the bar (it has rounded corners and a raised plus),
     // and leave room at their end so the last card can scroll clear of it.
@@ -187,7 +202,7 @@ fun MainShell(updateState: UpdateState, actions: ShellActions, phase: SkyPhase =
     CompositionLocalProvider(LocalEnv provides env, LocalBarSpace provides barSpace) {
         Box(Modifier.fillMaxSize().background(Stratas.colors.background)) {
             Box(Modifier.fillMaxSize()) {
-                val shown = if (dayOpen && tab != Tab.Day) Tab.Day else if (moneyOpen && tab != Tab.Money) Tab.Money else tab
+                val shown = if (dayOpen && tab != Tab.Day) Tab.Day else if (moneyOpen && tab != Tab.Money) Tab.Money else if (healthOpen && tab != Tab.Health) Tab.Health else tab
                 AnimatedContent(shown, transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(180)) }, label = "tab") { t ->
                     when (t) {
                         Tab.Today -> TodayScreen(board, phase, editing) { editing = it }
@@ -196,16 +211,18 @@ fun MainShell(updateState: UpdateState, actions: ShellActions, phase: SkyPhase =
                         Tab.Progress -> com.l1tjais.stratas.ui.progress.ProgressTab(board, phase) { WeekCard() }
                         Tab.You -> YouPage(board, phase, updateState, actions) { editing = true; tabName = Tab.Today.name }
                         Tab.Money -> com.l1tjais.stratas.ui.money.MoneyPage(board, phase)
+                        Tab.Health -> com.l1tjais.stratas.ui.health.HealthPage(board, phase)
                         else -> AreaPage(t, board, phase)
                     }
                 }
             }
             Box(Modifier.align(Alignment.BottomCenter)) {
-                BottomBar(tabs, tab, onTab = { tabName = it.name; dayOpen = false; moneyOpen = false; if (it != Tab.Today) editing = false }, onPlus = { adding = true })
+                BottomBar(tabs, tab, onTab = { tabName = it.name; dayOpen = false; moneyOpen = false; healthOpen = false; if (it != Tab.Today) editing = false }, onPlus = { adding = true })
             }
         }
-        if (adding) QuickAdd({ adding = false }) { adding = false; moneySheet = it }
+        if (adding) QuickAdd({ adding = false }, { adding = false; healthSheet = it }) { adding = false; moneySheet = it }
         moneySheet?.let { com.l1tjais.stratas.ui.money.MoneySheets(it) { s -> moneySheet = s } }
+        healthSheet?.let { com.l1tjais.stratas.ui.health.HealthSheets(it, null) { s -> healthSheet = s } }
     }
 }
 
@@ -339,7 +356,7 @@ private fun TabItem(tab: Tab, selected: Boolean, modifier: Modifier, onClick: ()
 /** Quick things to log without hunting for them. Only what fits the parts of life you picked. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun QuickAdd(onClose: () -> Unit, onMoney: (com.l1tjais.stratas.ui.money.MoneySheet) -> Unit) {
+private fun QuickAdd(onClose: () -> Unit, onHealth: (com.l1tjais.stratas.ui.health.HealthSheet) -> Unit, onMoney: (com.l1tjais.stratas.ui.money.MoneySheet) -> Unit) {
     val env = LocalEnv.current
     val c = Stratas.colors
     val context = LocalContext.current
@@ -358,12 +375,15 @@ private fun QuickAdd(onClose: () -> Unit, onMoney: (com.l1tjais.stratas.ui.money
             QuickRow(Icons.Outlined.Flag, Tint.Lavender, "My one thing today", d.text(Days.ONE) ?: "The one thing that matters") { dialog = "one" }
             if (a.hasArea(Area.Plans) && d.plans().size < 3) QuickRow(Icons.Outlined.EventNote, Tint.Lavender, "A plan for today", "${d.plans().size} of 3 so far, with a time if you like") { dialog = "plan" }
             if (a.hasArea(Area.Health)) {
-                QuickRow(Icons.Outlined.WaterDrop, Tint.Sky, "A glass of water", "${d.int(Days.WATER) ?: 0} today") {
+                val hb = env.board
+                if (!hb.healthHidden(com.l1tjais.stratas.health.HealthPart.Water)) QuickRow(Icons.Outlined.WaterDrop, Tint.Sky, "A glass of water", "${d.int(Days.WATER) ?: 0} today") {
                     d.put(Days.WATER, (d.int(Days.WATER) ?: 0) + 1)
                     Toast.makeText(context, "Glass ${d.int(Days.WATER)} logged", Toast.LENGTH_SHORT).show()
                     onClose()
                 }
-                QuickRow(Icons.Outlined.MonitorWeight, Tint.Rose, "My weight", "With a slider") { dialog = "weight" }
+                if (!hb.healthHidden(com.l1tjais.stratas.health.HealthPart.Food)) QuickRow(Icons.Outlined.Restaurant, Tint.Coral, "A meal", "Two taps: which one, and what kind") { onHealth(com.l1tjais.stratas.ui.health.HealthSheet.Meal) }
+                if (!hb.healthHidden(com.l1tjais.stratas.health.HealthPart.Moves)) QuickRow(Icons.Outlined.DirectionsRun, Tint.Sage, "A workout", "A walk, the gym, a home workout") { onHealth(com.l1tjais.stratas.ui.health.HealthSheet.Move()) }
+                if (!hb.healthHidden(com.l1tjais.stratas.health.HealthPart.Weight)) QuickRow(Icons.Outlined.MonitorWeight, Tint.Rose, "My weight", "With a slider") { dialog = "weight" }
             }
             if (a.hasArea(Area.Mind)) StratasCard {
                 SectionLabel("How I feel", Icons.Outlined.SelfImprovement, Tint.Sage.color)

@@ -5,6 +5,11 @@ import com.l1tjais.stratas.data.Days
 import com.l1tjais.stratas.data.Q
 import com.l1tjais.stratas.learn.Insights
 import com.l1tjais.stratas.ui.SkyLife
+import com.l1tjais.stratas.health.moves
+import com.l1tjais.stratas.health.sleepHit
+import com.l1tjais.stratas.health.stepsHit
+import com.l1tjais.stratas.ui.setup.Area
+import com.l1tjais.stratas.ui.setup.hasArea
 import java.time.LocalDate
 
 /**
@@ -19,6 +24,12 @@ fun doneThings(a: Answers, d: Days, ins: Insights?, day: LocalDate): List<String
     val water = d.int(Days.WATER, day) ?: 0
     if (water > 0 && water >= (a.int(Q.WATER_GOAL) ?: 8)) add("your water")
     if (d.int(Days.MOOD, day) != null) add("a mood check-in")
+    // Health counts once each: reaching your steps, any workouts (however many apps saw them), enough sleep.
+    if (a.hasArea(Area.Health)) {
+        if (d.stepsHit(a, day)) add("your steps")
+        d.moves(day).size.takeIf { it > 0 }?.let { add(if (it == 1) "a workout" else "$it workouts") }
+        if (d.sleepHit(a, day)) add("a good night's sleep")
+    }
     if (d.text(Days.EVENING, day) == "done") add("an evening look-back")
     if (d.text(Days.MORNING, day) == "done") add("a planned morning")
     // Phone time counts only once the day is over, and only when it stayed under your goal.

@@ -1,10 +1,14 @@
-# Debts
-- Money now has a place for debts: loans, cards, and money you owe people. Each one shows what's left, how much you've paid off, and roughly when you'll be free of it.
-- Add the interest and the monthly payment, and the payments are set aside from what's safe to spend, just like bills. If a payment is already one of your bills, it's only counted once.
-- Tap "Paid" when a payment goes out, or "Pay extra" when you pay more. The interest part is taken into account for you.
-- A slider shows how much sooner a debt ends, and how much interest you save, if you pay a little more each month.
-- With several debts, choose to pay the highest interest first (it costs the least) or the smallest first (each one is gone sooner). Stratas shows the difference. When one is paid off, its payment moves on to the next.
-- When extra money comes in, you can put part of it toward a debt. A debt with interest is suggested first, but you decide.
-- Turn a debt into a goal in Progress, and it fills in as you pay it off.
-- Money people owe you has its own list. Tap "Got some back" when they pay, and it's added to what you can spend.
-- All dates and interest amounts are estimates. Update what's left from your bank now and then to keep them close.
+# Health
+- A new Health page. Open it from any health card on Today, or add it as a tab on the You page, under Tabs.
+- Weight shows a calm trend line instead of each day's ups and downs, so a salty dinner never looks like failure. You see how fast it's moving, how far along you are, and roughly when you'd reach your goal.
+- Goals stay healthy: a goal weight can't go below a healthy weight for your height, the pace suggested is gentle, and Stratas tells you kindly if you're losing faster than is good for you.
+- Steps, sleep and water as three rings for today, and the last 7 days of sleep and steps as bars.
+- Food in two taps: which meal, and what kind (home-cooked, quick bite, takeaway...). Calories are off unless you turn them on, and Stratas never suggests a number.
+- Moving: log a workout in seconds, and get two short ideas each day that need no equipment and no screen.
+- Stratas can fill in your steps, sleep, weight and workouts by itself from Samsung Health and your watch. It only reads, it never writes, and everything stays on your phone. Everything works by hand too.
+- Don't want to see your weight? Hide it in Health settings and it disappears everywhere in Stratas.
+- New goals in Progress: steps a day, sleep a night, and workouts a week. They fill in by themselves.
+- Workouts show up in Your day, and habits like "Exercise" or "10k steps" tick themselves when you've done them.
+- Your sky grows a flower when you reach your steps, work out, or sleep enough.
+- New Steps and Sleep cards for Today. The morning moment shows how long you slept.
+- Stratas helps you notice how you're doing. It isn't medical advice.

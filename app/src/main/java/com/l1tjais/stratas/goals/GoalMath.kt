@@ -5,6 +5,9 @@ import com.l1tjais.stratas.data.Days
 import com.l1tjais.stratas.data.Goal
 import com.l1tjais.stratas.data.GoalKind
 import com.l1tjais.stratas.data.Q
+import com.l1tjais.stratas.health.moves
+import com.l1tjais.stratas.health.sleepMinutes
+import com.l1tjais.stratas.health.steps
 import com.l1tjais.stratas.ui.home.money
 import com.l1tjais.stratas.ui.setup.metric
 import java.time.DayOfWeek
@@ -18,7 +21,18 @@ import kotlin.math.abs
  * Everything a goal needs to fill itself in: logged weights and habit ticks, phone time per day
  * (hours, full days only), and your units. Nothing here is ever made up: no data means no number.
  */
-class Sources(val days: Days, val answers: Answers, val screenHours: Map<LocalDate, Float>)
+class Sources(val days: Days, val answers: Answers, val screenHours: Map<LocalDate, Float>, val hideWeight: Boolean = false)
+
+/** Average steps a day over the [n] full days before [until] that have steps. Needs at least 2 days. */
+fun Sources.recentSteps(n: Int = 7, until: LocalDate = days.today()): Float? =
+    com.l1tjais.stratas.health.averageOf((1..n).map { days.steps(until.minusDays(it.toLong())) }, min = 2)
+
+/** Average hours slept a night over the last [n] nights up to [until] (last night included). Needs 2 nights. */
+fun Sources.recentSleep(n: Int = 7, until: LocalDate = days.today()): Float? =
+    com.l1tjais.stratas.health.averageOf((0 until n).map { days.sleepMinutes(until.minusDays(it.toLong())) }, min = 2)?.div(60f)
+
+/** Workouts in the 7 days up to [until], each counted once. */
+fun Sources.recentMoves(until: LocalDate = days.today()): Float = (0 until 7).sumOf { days.moves(until.minusDays(it.toLong())).size }.toFloat()
 
 /** Where a goal stands: start, now, target, and how far along (0 to 1). */
 class Reading(val start: Float?, val now: Float?, val target: Float?, val fraction: Float, val hasData: Boolean)
@@ -30,10 +44,7 @@ enum class Span { Weeks, Months }
 /** A point on a goal's line: the week or month it stands for, and the value. */
 class Point(val day: LocalDate, val value: Float)
 
-fun Sources.weights(): List<Pair<LocalDate, Float>> = days.values.entries
-    .filter { it.key.endsWith("/${Days.WEIGHT}") }
-    .mapNotNull { e -> runCatching { LocalDate.parse(e.key.substringBefore('/')) to e.value.toFloat() }.getOrNull() }
-    .sortedBy { it.first }
+fun Sources.weights(): List<Pair<LocalDate, Float>> = days.weights()
 
 /** Average phone hours a day over the last [n] full days that have data. Needs at least 2 days. */
 fun Sources.recentScreen(n: Int = 7): Float? {
@@ -54,6 +65,9 @@ fun Sources.read(g: Goal): Reading {
     val now: Float? = when (g.kind) {
         GoalKind.Weight -> weights().lastOrNull()?.second
         GoalKind.Screen -> recentScreen()
+        GoalKind.Walk -> recentSteps()
+        GoalKind.Sleep -> recentSleep()
+        GoalKind.Moves -> recentMoves()
         GoalKind.Money, GoalKind.Number -> g.log.maxByOrNull { it.day }?.value
         GoalKind.Habit -> habitDays(g).toFloat()
         GoalKind.Steps -> g.steps.count { it.isDone }.toFloat()
@@ -95,6 +109,8 @@ fun Goal.stuck(today: LocalDate = LocalDate.now()): Boolean {
     return next.added.isBefore(since) && steps.none { it.done?.isAfter(since) == true }
 }
 
+private fun dates(from: LocalDate, to: LocalDate) = generateSequence(from) { it.plusDays(1) }.takeWhile { !it.isAfter(to) }.toList()
+
 fun periodStart(d: LocalDate, span: Span): LocalDate =
     if (span == Span.Weeks) d.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)) else d.withDayOfMonth(1)
 
@@ -113,6 +129,18 @@ fun Sources.series(g: Goal, span: Span, today: LocalDate = LocalDate.now()): Lis
         GoalKind.Screen -> periods.mapNotNull { p ->
             val v = screenHours.filterKeys { !it.isBefore(p) && !it.isAfter(end(p)) && it.isBefore(today) }.values.filter { it > 0f }
             if (v.isEmpty()) null else Point(p, v.average().toFloat())
+        }
+        GoalKind.Walk -> periods.mapNotNull { p ->
+            com.l1tjais.stratas.health.averageOf(dates(p, minOf(end(p), today.minusDays(1))).map { days.steps(it) })?.let { Point(p, it) }
+        }
+        GoalKind.Sleep -> periods.mapNotNull { p ->
+            com.l1tjais.stratas.health.averageOf(dates(p, minOf(end(p), today)).map { days.sleepMinutes(it) })?.let { Point(p, it / 60f) }
+        }
+        // Workouts a week: in months, the month's workouts shared over its weeks.
+        GoalKind.Moves -> periods.map { p ->
+            val ds = dates(p, minOf(end(p), today))
+            val n = ds.sumOf { days.moves(it).size }.toFloat()
+            Point(p, if (span == Span.Weeks) n else n / (ds.size.coerceAtLeast(1) / 7f).coerceAtLeast(1f))
         }
         GoalKind.Money, GoalKind.Number -> {
             val l = g.log.sortedBy { it.day }.map { it.day to it.value }
@@ -138,6 +166,9 @@ private fun num(v: Float, decimals: Int = 1) = "%.${decimals}f".format(Locale.US
 fun Goal.show(v: Float, u: Units): String = when (kind) {
     GoalKind.Weight -> weightText(v, u)
     GoalKind.Screen -> hours(v)
+    GoalKind.Walk -> "${com.l1tjais.stratas.health.stepsWords(Math.round(v))} steps"
+    GoalKind.Sleep -> hours(v)
+    GoalKind.Moves -> num(v).let { "$it ${if (it == "1") "workout" else "workouts"}" }
     GoalKind.Money -> money(v, u.currency)
     GoalKind.Habit -> "${v.toInt()} ${if (v.toInt() == 1) "day" else "days"}"
     GoalKind.Number -> "${num(v)} ${unit.ifBlank { "" }}".trim()
@@ -164,6 +195,9 @@ fun Goal.left(r: Reading, u: Units): String? {
     return when (kind) {
         GoalKind.Weight -> "${show(gap, u)} to go"
         GoalKind.Screen -> "${hours(gap)} a day to go"
+        GoalKind.Walk -> "${com.l1tjais.stratas.health.stepsWords(Math.round(gap))} more a day"
+        GoalKind.Sleep -> "${hours(gap)} more a night"
+        GoalKind.Moves -> "${num(gap)} more a week"
         GoalKind.Money -> "${money(gap, u.currency)} to go"
         GoalKind.Habit -> "${gap.toInt()} more ${if (gap.toInt() == 1) "day" else "days"}"
         GoalKind.Number -> "${num(gap)} more${if (unit.isNotBlank()) " $unit" else ""}"

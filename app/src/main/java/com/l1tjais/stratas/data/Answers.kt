@@ -113,6 +113,8 @@ object Q {
     const val STEPS_GOAL = "steps_goal"
     const val ACTIVITY = "activity_level"
     const val WATER_GOAL = "water_goal_glasses"
+    /** Only if you turned calories on and chose one yourself. Never below 1,200. */
+    const val CALORIE_GOAL = "calorie_goal"
 
     // People
     const val PEOPLE = "people"

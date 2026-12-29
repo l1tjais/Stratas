@@ -186,7 +186,7 @@ private fun HealthChapter(a: Answers) {
     Question("What do you weigh now?", "Only you see this. It's the starting line for your progress.") {
         WeightSlider(a, Q.WEIGHT, metric, null)
     }
-    Question("Is there a weight you're aiming for?", "Optional. Leave it untouched if not.") {
+    Question("Is there a weight you're aiming for?", "Optional. Leave it untouched if not. It can't go below a healthy weight for your height.") {
         WeightSlider(a, Q.GOAL_WEIGHT, metric, a.float(Q.WEIGHT))
     }
     Question("What matters most for your body right now?") {
@@ -221,8 +221,10 @@ private fun HealthChapter(a: Answers) {
 private fun WeightSlider(a: Answers, key: String, metric: Boolean, from: Float?) {
     val kg = a.float(key)
     fun show(v: Float) = if (metric) "%.1f kg".format(Locale.US, v).replace(".0 ", " ") else "${Math.round(v * 2.20462f)} lb"
+    val floor = if (key == Q.GOAL_WEIGHT) com.l1tjais.stratas.health.healthyMinKg(a.float(Q.HEIGHT)) else 40f
     ValueSlider(
-        kg, from ?: 75f, 40f..180f, if (metric) 0.5f else 0.4536f, ::show, { a.setNumber(key, Math.round(it * 10) / 10f) },
+        // A goal never goes below the low end of a healthy weight for your height.
+        kg?.let { if (key == Q.GOAL_WEIGHT) it.coerceAtLeast(floor) else it }, (from ?: 75f).coerceAtLeast(floor), floor..180f, if (metric) 0.5f else 0.4536f, ::show, { a.setNumber(key, Math.round(it.coerceAtLeast(floor) * 10) / 10f) },
         detail = from?.let { start -> { v: Float -> if (v < start) "${show(start - v)} to lose" else if (v > start) "${show(v - start)} to gain" else "Stay where you are" } },
         onClear = if (from != null) ({ a[key] = null }) else null,
     )
