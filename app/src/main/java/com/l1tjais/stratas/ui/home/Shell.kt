@@ -47,6 +47,7 @@ import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.SelfImprovement
 import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material.icons.outlined.WbSunny
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -120,7 +121,7 @@ fun MainShell(updateState: UpdateState, actions: ShellActions, phase: SkyPhase =
         value = true to if (access) withContext(Dispatchers.Default) { runCatching { UsageInsights.compute(context) }.getOrNull() } else null
     }
 
-    androidx.compose.runtime.LaunchedEffect(Unit) { board.offerDayCard(answers) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { board.offerDayCard(answers); board.offerDayTab(answers) }
     // Today's one thing and goal steps tick each other off, wherever either was changed.
     val goals = remember { com.l1tjais.stratas.data.Goals.get(context) }
     androidx.compose.runtime.LaunchedEffect(days.text(Days.ONE), days.text(Days.ONE_DONE), refresh) { com.l1tjais.stratas.ui.progress.syncOneThing(goals, days) }
@@ -130,26 +131,39 @@ fun MainShell(updateState: UpdateState, actions: ShellActions, phase: SkyPhase =
     val tab = tabs.firstOrNull { it.name == tabName } ?: Tab.Today
     var editing by rememberSaveable { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
+    var dayOpen by rememberSaveable { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(tab) { AppJournal.onScreen(tab.label) }
-    BackHandler(enabled = tab != Tab.Today || editing) { if (editing) editing = false else tabName = Tab.Today.name }
+    BackHandler(enabled = tab != Tab.Today || editing || dayOpen) {
+        when {
+            dayOpen -> dayOpen = false
+            editing -> editing = false
+            else -> tabName = Tab.Today.name
+        }
+    }
 
     val env = Env(
         answers = answers,
+        board = board,
         days = days,
         access = access,
         insights = usage.second,
         loaded = usage.first,
         onEditAnswers = actions.onEditAnswers,
         onAllowUsage = { UsageInsights.openAccessSettings(context) },
-        openTab = { t -> tabName = t.name },
+        openTab = { t ->
+            // "Your day" opens even when it isn't one of your tabs.
+            if (t == Tab.Day && Tab.Day !in tabs) dayOpen = true else tabName = t.name
+        },
         close = { (context as? Activity)?.moveTaskToBack(true) },
     )
     CompositionLocalProvider(LocalEnv provides env) {
         Column(Modifier.fillMaxSize().background(Stratas.colors.background)) {
             Box(Modifier.weight(1f)) {
-                AnimatedContent(tab, transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(180)) }, label = "tab") { t ->
+                val shown = if (dayOpen && tab != Tab.Day) Tab.Day else tab
+                AnimatedContent(shown, transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(180)) }, label = "tab") { t ->
                     when (t) {
                         Tab.Today -> TodayScreen(board, phase, editing) { editing = it }
+                        Tab.Day -> DayPage(board, phase)
                         Tab.Life -> LifePage(board, phase)
                         Tab.Progress -> com.l1tjais.stratas.ui.progress.ProgressTab(board, phase) { WeekCard() }
                         Tab.You -> YouPage(board, phase, updateState, actions) { editing = true; tabName = Tab.Today.name }
@@ -157,7 +171,7 @@ fun MainShell(updateState: UpdateState, actions: ShellActions, phase: SkyPhase =
                     }
                 }
             }
-            BottomBar(tabs, tab, onTab = { tabName = it.name; if (it != Tab.Today) editing = false }, onPlus = { adding = true })
+            BottomBar(tabs, tab, onTab = { tabName = it.name; dayOpen = false; if (it != Tab.Today) editing = false }, onPlus = { adding = true })
         }
         if (adding) QuickAdd { adding = false }
     }
@@ -166,6 +180,7 @@ fun MainShell(updateState: UpdateState, actions: ShellActions, phase: SkyPhase =
 val Tab.icon: ImageVector
     get() = when (this) {
         Tab.Today -> Icons.Outlined.WbSunny
+        Tab.Day -> Icons.Outlined.Schedule
         Tab.Life -> Icons.Outlined.GridView
         Tab.Progress -> Icons.Outlined.Insights
         Tab.Money -> Icons.Outlined.AccountBalanceWallet
@@ -365,7 +380,7 @@ private fun QuickRow(icon: ImageVector, tint: Tint, title: String, line: String,
 private fun LifePage(board: Board, phase: SkyPhase) {
     val a = LocalEnv.current.answers
     SkyPage(board, phase, null, "Your life") {
-        Group(null, listOf(CardKind.Day, CardKind.ScreenTime, CardKind.Instead, CardKind.Learning))
+        Group(null, listOf(CardKind.Day, CardKind.ScreenTime, CardKind.Learning))
         Area.entries.filter { a.hasArea(it) }.forEach { area -> Group(area.title, CardKind.entries.filter { it.area == area }) }
         Group("Where you're heading", listOf(CardKind.Goals, CardKind.Goal))
     }

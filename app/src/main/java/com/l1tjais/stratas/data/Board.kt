@@ -87,10 +87,13 @@ class Days private constructor(context: Context) : KeyStore(context, "days") {
     fun setPlans(items: List<Map<String, String>>, day: LocalDate = LocalDate.now()) = setRecords(key(PLANS, day), items)
 
     /** The newest weight you logged, and its day. */
-    fun lastWeight(): Pair<LocalDate, Float>? = values.entries
+    fun lastWeight(): Pair<LocalDate, Float>? = weights().lastOrNull()
+
+    /** Every weight you've logged, oldest first. */
+    fun weights(): List<Pair<LocalDate, Float>> = values.entries
         .filter { it.key.endsWith("/$WEIGHT") }
         .mapNotNull { e -> runCatching { LocalDate.parse(e.key.substringBefore('/')) to e.value.toFloat() }.getOrNull() }
-        .maxByOrNull { it.first }
+        .sortedBy { it.first }
 
     companion object {
         const val WATER = "water"

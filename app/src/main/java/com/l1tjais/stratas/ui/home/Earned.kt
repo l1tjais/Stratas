@@ -41,15 +41,22 @@ fun goodStreak(a: Answers, d: Days, ins: Insights?): Int {
 
 /**
  * What grows in the sky: a tree on the hills for each good day in a row,
- * a flower for each thing done today, and birds once your one thing is done.
+ * a flower for each thing done today (one per habit), and birds once your one thing is done.
  */
 fun skyLife(a: Answers, d: Days, ins: Insights?): SkyLife {
-    val today = doneThings(a, d, ins, LocalDate.now())
     return SkyLife(
         trees = goodStreak(a, d, ins).coerceAtMost(9),
-        flowers = today.size.coerceAtMost(8),
+        flowers = flowerCount(a, d, ins).coerceAtMost(18),
         birds = if (d.text(Days.ONE_DONE) == "yes") 3 else 0,
     )
+}
+
+/** One flower per thing done today, where every habit ticked off is its own flower. */
+fun flowerCount(a: Answers, d: Days, ins: Insights?): Int {
+    val today = LocalDate.now()
+    val habits = d.doneHabits(today).count { it in a.list(Q.HABITS_BUILD) }
+    val others = doneThings(a, d, ins, today).count { !it.endsWith("habit") && !it.endsWith("habits") }
+    return habits + others
 }
 
 /** In plain words, what the sky is showing and why. */
@@ -58,9 +65,10 @@ fun skyStory(a: Answers, d: Days, ins: Insights?): String {
     val today = doneThings(a, d, ins, LocalDate.now())
     val parts = buildList {
         if (life.trees > 0) add(if (life.trees == 1) "1 tree for a good day" else "${life.trees} trees for ${life.trees} good days in a row")
-        if (today.isNotEmpty()) add("${today.size} ${if (today.size == 1) "flower" else "flowers"} for today: ${today.joinToString(", ")}")
+        val n = flowerCount(a, d, ins)
+        if (n > 0) add("$n ${if (n == 1) "flower" else "flowers"} for today: ${today.joinToString(", ")}")
         if (life.birds > 0) add("birds because your one thing is done")
     }
-    return if (parts.isEmpty()) "Your sky grows with what you do: flowers for each thing done today, trees for good days in a row."
+    return if (parts.isEmpty()) "Your sky grows with what you do: a flower for each habit and thing done today, trees for good days in a row."
     else "Your sky: " + parts.joinToString("; ") + "."
 }

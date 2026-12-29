@@ -74,8 +74,13 @@ private val Stars = listOf(0.12f to 0.44f, 0.30f to 0.36f, 0.46f to 0.30f, 0.70f
 data class SkyLife(val trees: Int = 0, val flowers: Int = 0, val birds: Int = 0)
 
 private val TreeSpots = listOf(0.30f, 0.20f, 0.38f, 0.12f, 0.45f, 0.05f, 0.88f, 0.94f, 0.82f)
-private val FlowerSpots = listOf(0.25f, 0.33f, 0.16f, 0.41f, 0.09f, 0.48f, 0.91f, 0.85f)
-private val FlowerColors = listOf(Color(0xFFF6D58E), Color(0xFFE7A0B5), Color(0xFFFFF7F0), Color(0xFFB9A6DA))
+/** Where flowers grow (x across the hill, and how tall), in the order they appear. */
+private val FlowerSpots = listOf(
+    0.30f to 0.6f, 0.36f to 0.1f, 0.24f to 0.9f, 0.42f to 0.4f, 0.18f to 0.2f, 0.48f to 0.8f,
+    0.12f to 0.5f, 0.54f to 0.0f, 0.06f to 0.7f, 0.60f to 0.5f, 0.27f to 0.0f, 0.39f to 1.0f,
+    0.66f to 0.3f, 0.21f to 0.4f, 0.45f to 0.1f, 0.72f to 0.7f, 0.15f to 0.9f, 0.51f to 0.3f,
+)
+private val FlowerColors = listOf(Color(0xFFF2C46B), Color(0xFFE48FA8), Color(0xFFF6EEE6), Color(0xFFA996D6), Color(0xFFEFA57E))
 private val BirdSpots = listOf(Triple(0.46f, 0.34f, 1f), Triple(0.52f, 0.29f, 0.8f), Triple(0.56f, 0.36f, 0.7f))
 
 @Composable
@@ -159,14 +164,6 @@ fun SkyScene(phase: SkyPhase, groundColor: Color, modifier: Modifier = Modifier,
                 drawCircle(treeColor, th * 0.28f, Offset(cx, baseY - th * 0.92f))
             }
         }
-        FlowerSpots.forEachIndexed { i, x ->
-            val g = (flowers - i).coerceIn(0f, 1f)
-            if (g > 0f) {
-                val at = Offset(w * x, backHillY(x, y1, h) + 5f * density)
-                drawCircle(FlowerColors[i % FlowerColors.size], 2.6f * density * g, at)
-                drawCircle(Color(0xFFEDB872), 1.0f * density * g, at)
-            }
-        }
         val y2 = h * 0.80f
         drawPath(
             Path().apply {
@@ -177,18 +174,45 @@ fun SkyScene(phase: SkyPhase, groundColor: Color, modifier: Modifier = Modifier,
             },
             ground,
         )
+        // Flowers grow on the face of the back hill, in front of the trees, where the cards never cover them:
+        // one for each thing done today (each habit is its own flower).
+        val stem = lerp(back, Color(0xFF5E7A5A), 0.55f)
+        FlowerSpots.forEachIndexed { i, (x, lift) ->
+            val g = (flowers - i).coerceIn(0f, 1f)
+            if (g > 0f) {
+                val baseY = backHillY(x, y1, h) + (10f + lift * 6f) * density
+                val cx = w * x
+                val tall = (7f + (1f - lift) * 4f) * density * g
+                val head = Offset(cx, baseY - tall)
+                drawLine(stem, Offset(cx, baseY), head, strokeWidth = 1.6f * density, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                val petal = 2.7f * density * g
+                val color = FlowerColors[i % FlowerColors.size]
+                for (k in 0 until 5) {
+                    val ang = Math.toRadians(k * 72.0 - 90.0)
+                    drawCircle(color, petal, Offset(head.x + (petal * 1.05f * kotlin.math.cos(ang)).toFloat(), head.y + (petal * 1.05f * kotlin.math.sin(ang)).toFloat()))
+                }
+                drawCircle(Color(0xFFE09A4E), petal * 0.78f, head)
+            }
+        }
     }
 }
 
 /** The height of the back hill's top edge at [x] (0 to 1 across), following the same curves it's drawn with. */
-private fun backHillY(x: Float, y1: Float, h: Float): Float {
+private fun backHillY(x: Float, y1: Float, h: Float): Float = hillY(
+    x,
+    listOf(0f, 0.18f, 0.34f, 0.52f), listOf(y1, y1 - h * 0.10f, y1 - h * 0.10f, y1 - h * 0.02f),
+    listOf(0.52f, 0.70f, 0.86f, 1f), listOf(y1 - h * 0.02f, y1 + h * 0.06f, y1 + h * 0.04f, y1 - h * 0.04f),
+)
+
+/** The height of a two-curve hill at [x] (0..1 across). */
+private fun hillY(x: Float, x1: List<Float>, y1s: List<Float>, x2: List<Float>, y2s: List<Float>): Float {
     fun cubic(t: Float, p0: Float, p1: Float, p2: Float, p3: Float): Float {
         val u = 1 - t
         return u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3
     }
-    val first = x <= 0.52f
-    val xs = if (first) listOf(0f, 0.18f, 0.34f, 0.52f) else listOf(0.52f, 0.70f, 0.86f, 1f)
-    val ys = if (first) listOf(y1, y1 - h * 0.10f, y1 - h * 0.10f, y1 - h * 0.02f) else listOf(y1 - h * 0.02f, y1 + h * 0.06f, y1 + h * 0.04f, y1 - h * 0.04f)
+    val first = x <= x1[3]
+    val xs = if (first) x1 else x2
+    val ys = if (first) y1s else y2s
     var lo = 0f
     var hi = 1f
     repeat(20) {

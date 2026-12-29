@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Cake
+import androidx.compose.material.icons.outlined.Celebration
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Remove
@@ -78,6 +79,7 @@ import kotlin.math.roundToInt
 /** What every card can reach: your answers, your days, what Stratas learned, and ways to move around. */
 class Env(
     val answers: Answers,
+    val board: com.l1tjais.stratas.data.Board,
     val days: Days,
     val access: Boolean,
     val insights: Insights?,
@@ -117,9 +119,8 @@ val LocalTint = compositionLocalOf { Color.Unspecified }
 @Composable
 fun ColumnScope.CardBody(kind: CardKind, wide: Boolean) {
     when (kind) {
-        CardKind.Day -> DayBody(wide)
+        CardKind.Day -> DayPreview(wide)
         CardKind.ScreenTime -> ScreenTimeBody(wide)
-        CardKind.Instead -> InsteadBody(wide)
         CardKind.Goal -> GoalBody(wide)
         CardKind.Goals -> GoalsBody(wide)
         CardKind.Learning -> LearningBody(wide)
@@ -208,33 +209,48 @@ private fun ColumnScope.ScreenTimeBody(wide: Boolean) {
         else -> {
             val today = ins.today?.screenMs ?: 0L
             val goal = goalH?.let { (it * 3_600_000).toLong() }
-            Big(duration(today))
-            Small(if (goal != null) "of ${duration(goal)} today" else "today")
-            Spacer(Modifier.height(12.dp))
-            Spacer(Modifier.weight(1f))
             val over = goal != null && today > goal
-            Bar(if (goal != null) today.toFloat() / goal else 0f, if (over) c.rose else tint)
-            if (wide) {
+            val color = if (over) c.rose else tint
+            val week = ins.perDay.sortedBy { it.date }.takeLast(7).map { it.screenMs / 3_600_000f }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Ring(if (goal != null) today.toFloat() / goal else 0f, color, if (wide) 92.dp else 84.dp, 8.dp) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(duration(today), style = MaterialTheme.typography.titleMedium, color = c.text, maxLines = 1)
+                        Text("today", style = MaterialTheme.typography.labelSmall, color = c.subtext)
+                    }
+                }
+                if (wide) {
+                    Spacer(Modifier.width(18.dp))
+                    Column(Modifier.weight(1f)) {
+                        Small(
+                            when {
+                                goal == null -> "Usually ${duration(ins.screenPerDay)} a day."
+                                over -> "${duration(today - goal)} over your ${duration(goal)} goal."
+                                else -> "${duration(goal - today)} left of your ${duration(goal)} goal."
+                            },
+                            2,
+                        )
+                        if (week.size > 1) {
+                            Spacer(Modifier.height(8.dp))
+                            MiniBars(week, tint, height = 34.dp, limit = goalH)
+                        }
+                    }
+                }
+            }
+            if (!wide) {
                 Spacer(Modifier.height(10.dp))
-                Small("Usually ${duration(ins.screenPerDay)} a day" + if (over) ". Past your goal today." else ".")
+                Spacer(Modifier.weight(1f))
+                Small(
+                    when {
+                        goal == null -> "Usually ${duration(ins.screenPerDay)}"
+                        over -> "${duration(today - goal)} over your goal"
+                        else -> "${duration(goal - today)} left of ${duration(goal)}"
+                    },
+                    3,
+                )
             }
         }
     }
-}
-
-@Composable
-private fun ColumnScope.InsteadBody(wide: Boolean) {
-    val env = LocalEnv.current
-    val ideas = env.answers.list(Q.INSTEAD)
-    if (ideas.isEmpty()) return Empty("What would you rather do than scroll? Stratas will suggest it here.", "Add ideas", env.onEditAnswers)
-    val shuffle = env.days.int("instead") ?: 0
-    val idea = ideas[(LocalDate.now().dayOfYear + shuffle) % ideas.size]
-    Small("Today, try:")
-    Big(idea)
-    if (wide && ideas.size > 1) Small("Or: " + ideas.filter { it != idea }.take(3).joinToString(", ") { it.lowercase() })
-    Spacer(Modifier.height(12.dp))
-    Spacer(Modifier.weight(1f))
-    if (ideas.size > 1) MiniPill("Another idea", { env.days.put("instead", shuffle + 1) }, filled = false)
 }
 
 @Composable
@@ -256,6 +272,11 @@ private fun ColumnScope.LearningBody(wide: Boolean) {
         else -> {
             Small("Busiest hour")
             Big("%02d:00".format(ins.peakHour))
+            if (ins.byHour.size == 24 && ins.byHour.any { it > 0 }) {
+                Spacer(Modifier.height(6.dp))
+                // Your phone time across the day, hour by hour, the busiest hour stands out.
+                HourBars(ins.byHour, ins.peakHour, LocalTint.current)
+            }
             ins.apps.firstOrNull { it.distracting }?.let {
                 Spacer(Modifier.height(6.dp))
                 Small("${it.label} takes ${duration(it.millisPerDay)} a day", 2)
@@ -276,7 +297,12 @@ private fun ColumnScope.HabitsBody(wide: Boolean) {
     val habits = env.answers.list(Q.HABITS_BUILD)
     if (habits.isEmpty()) return Empty("Pick a few habits to build and tick them off here each day.", "Pick habits", env.onEditAnswers)
     val done = env.days.doneHabits()
-    Small("${habits.count { it in done }} of ${habits.size} today")
+    val n = habits.count { it in done }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Ring(n.toFloat() / habits.size, tint, 44.dp, 5.dp) { Text("$n/${habits.size}", style = MaterialTheme.typography.labelSmall, color = c.text) }
+        Spacer(Modifier.width(12.dp))
+        Small(if (n == habits.size) "All done today" else "${habits.size - n} to go today", 2)
+    }
     Spacer(Modifier.height(6.dp))
     val shown = if (wide) habits else habits.take(3)
     shown.forEach { h ->
@@ -301,17 +327,19 @@ private fun ColumnScope.WaterBody(wide: Boolean) {
     val tint = LocalTint.current
     val goal = env.answers.int(Q.WATER_GOAL) ?: 8
     val n = env.days.int(Days.WATER) ?: 0
-    Row(verticalAlignment = Alignment.Bottom) {
-        Big("$n")
-        Text(" / $goal glasses", style = MaterialTheme.typography.bodyMedium, color = c.subtext, modifier = Modifier.padding(bottom = 3.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Ring(n.toFloat() / goal, tint, 56.dp, 6.dp) { Icon(Icons.Outlined.WaterDrop, null, tint = tint, modifier = Modifier.size(20.dp)) }
+        Spacer(Modifier.width(12.dp))
+        Column {
+            Big("$n")
+            Small("of $goal", 1)
+        }
     }
-    Spacer(Modifier.height(10.dp))
     if (wide) {
+        Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             repeat(goal) { i -> Icon(Icons.Outlined.WaterDrop, null, tint = if (i < n) tint else c.chip, modifier = Modifier.size(22.dp)) }
         }
-    } else {
-        Bar(n.toFloat() / goal, tint)
     }
     Spacer(Modifier.height(12.dp))
     Spacer(Modifier.weight(1f))
@@ -347,6 +375,13 @@ private fun ColumnScope.WeightBody(wide: Boolean) {
             },
         )
         if (wide) Small(listOfNotNull(goal?.let { "Goal ${show(it)} $unit" }, a.float(Q.WEIGHT)?.takeIf { logged != null }?.let { "started at ${show(it)}" }, logged?.let { "logged ${ago(it.first)}" }).joinToString(", ").replaceFirstChar { it.uppercase() })
+        // Your logged weights as a line, with your goal as a dashed line once it's close enough to show.
+        val line = env.days.weights().takeLast(30).map { it.second }
+        if (line.size >= 2) {
+            Spacer(Modifier.height(10.dp))
+            val near = goal?.takeIf { g -> kotlin.math.abs(g - line.last()) <= (line.max() - line.min()).coerceAtLeast(2f) }
+            Sparkline(line, LocalTint.current, target = near)
+        }
         Spacer(Modifier.height(12.dp))
         Spacer(Modifier.weight(1f))
         MiniPill("Log", { open = true })
@@ -393,14 +428,22 @@ private fun ColumnScope.MoneyBody(wide: Boolean) {
     val env = LocalEnv.current
     val a = env.answers
     val cur = a[Q.CURRENCY] ?: ""
-    val payday = a[Q.PAYDAY]?.toIntOrNull()?.takeIf { a[Q.PAY_RHYTHM] == "Once a month" && it in 1..31 }
+    val payday = a[Q.PAYDAY]?.toFloatOrNull()?.toInt()?.takeIf { a[Q.PAY_RHYTHM] == "Once a month" && it in 1..31 }
     val budget = a[Q.MONTHLY_BUDGET]?.toFloatOrNull()
     if (payday == null && budget == null) return Empty("Add your payday and monthly budget, and Stratas counts down for you.", "Add them", env.onEditAnswers)
     val today = LocalDate.now()
     if (payday != null) {
         val days = daysUntilPayday(today, payday)
-        Big(if (days == 0L) "Payday!" else "$days ${if (days == 1L) "day" else "days"}")
-        Small(if (days == 0L) "Money comes in today" else "until payday")
+        val tint = LocalTint.current
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            // The ring fills up as payday gets closer.
+            Ring(1f - days / 30f, tint, 52.dp, 6.dp) {
+                if (days == 0L) Icon(Icons.Outlined.Celebration, null, tint = tint, modifier = Modifier.size(22.dp))
+                else Text("$days", style = MaterialTheme.typography.titleMedium, color = Stratas.colors.text)
+            }
+            Spacer(Modifier.width(12.dp))
+            Small(if (days == 0L) "Payday!" else if (days == 1L) "day to payday" else "days to payday", 3)
+        }
     }
     if (budget != null) {
         if (payday != null) Spacer(Modifier.height(8.dp))
@@ -523,6 +566,54 @@ private fun ColumnScope.MoodBody(wide: Boolean) {
     Spacer(Modifier.height(12.dp))
     Spacer(Modifier.weight(1f))
     MoodRow(mood, if (wide) 34.dp else 21.dp) { env.days.put(Days.MOOD, it) }
+    if (wide) {
+        val week = (6 downTo 0).map { env.days.int(Days.MOOD, LocalDate.now().minusDays(it.toLong())) }
+        if (week.count { it != null } >= 2) {
+            Spacer(Modifier.height(12.dp))
+            MoodWeek(week)
+        }
+    }
+}
+
+/** The last seven days of moods as dots: higher and fuller on better days, a faint ring on days you skipped. */
+@Composable
+private fun MoodWeek(week: List<Int?>) {
+    val c = Stratas.colors
+    val tint = LocalTint.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("This week", style = MaterialTheme.typography.labelSmall, color = c.subtext)
+        Spacer(Modifier.width(12.dp))
+        androidx.compose.foundation.Canvas(Modifier.weight(1f).height(28.dp)) {
+            val step = size.width / 7
+            week.forEachIndexed { i, m ->
+                val x = step * (i + 0.5f)
+                if (m == null) drawCircle(c.chip, 4.dp.toPx(), androidx.compose.ui.geometry.Offset(x, size.height / 2))
+                else {
+                    val y = size.height - 5.dp.toPx() - (m - 1) / 4f * (size.height - 10.dp.toPx())
+                    drawCircle(tint.copy(alpha = 0.45f + m * 0.11f), 5.dp.toPx(), androidx.compose.ui.geometry.Offset(x, y))
+                }
+            }
+        }
+    }
+}
+
+/** Phone time per hour of the day, as thin bars, with the busiest hour in full color. */
+@Composable
+private fun HourBars(byHour: List<Long>, peak: Int, tint: Color) {
+    val max = (byHour.maxOrNull() ?: 1L).coerceAtLeast(1L).toFloat()
+    androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(26.dp)) {
+        val gap = 1.5f.dp.toPx()
+        val bw = (size.width - gap * 23) / 24
+        byHour.forEachIndexed { i, v ->
+            val h = (v / max * size.height).coerceAtLeast(2.dp.toPx())
+            drawRoundRect(
+                if (i == peak) tint else tint.copy(alpha = 0.35f),
+                androidx.compose.ui.geometry.Offset(i * (bw + gap), size.height - h),
+                androidx.compose.ui.geometry.Size(bw, h),
+                androidx.compose.ui.geometry.CornerRadius(bw / 2),
+            )
+        }
+    }
 }
 
 @Composable
@@ -571,101 +662,3 @@ fun TextDialog(title: String, placeholder: String, initial: String? = null, sugg
     )
 }
 
-// ---------- Your day in one line ----------
-
-/** One thing on today's line. [time] and [end] are minutes after midnight; untimed things have none. */
-private class DayItem(val time: Int?, val label: String, val icon: ImageVector?, val done: Boolean, val end: Int? = null)
-
-private fun minutes(t: String?) = parseTime(t)?.let { it.hour * 60 + it.minute }
-
-private val ShortDays = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ColumnScope.DayBody(wide: Boolean) {
-    val env = LocalEnv.current
-    val c = Stratas.colors
-    val tint = LocalTint.current
-    val a = env.answers
-    val d = env.days
-    val nowT = java.time.LocalTime.now()
-    val now = nowT.hour * 60 + nowT.minute
-    val wake = minutes(a[Q.WAKE]) ?: 7 * 60
-    var sleep = minutes(a[Q.SLEEP]) ?: 23 * 60
-    if (sleep <= wake) sleep += 1440
-    // Times after midnight belong to the end of today's line.
-    fun onLine(m: Int) = if (m < wake) m + 1440 else m
-    val nowOn = onLine(now)
-
-    val items = buildList {
-        add(DayItem(wake, "Wake up", null, nowOn > wake))
-        val today = ShortDays[java.time.LocalDate.now().dayOfWeek.value - 1]
-        val ws = minutes(a[Q.WORK_START])
-        val we = minutes(a[Q.WORK_END])
-        if (today in a.list(Q.WORK_DAYS) && ws != null && we != null) {
-            add(DayItem(onLine(ws), "${a[Q.OCCUPATION] ?: "Work"} until ${a[Q.WORK_END]}", null, nowOn > onLine(we), onLine(we)))
-        }
-        d.plans().forEach { p -> add(DayItem(minutes(p["time"])?.let(::onLine), p["text"] ?: "", null, p["done"] == "yes")) }
-        add(DayItem(sleep, "Bed", null, false))
-        d.text(Days.ONE)?.let { add(DayItem(null, it, CardKind.Goal.icon, d.text(Days.ONE_DONE) == "yes")) }
-        val done = d.doneHabits()
-        a.list(Q.HABITS_BUILD).forEach { add(DayItem(null, it, CardKind.Habits.icon, it in done)) }
-        nextBirthday(a)?.takeIf { it.inDays == 0L }?.let { add(DayItem(null, "${it.name}'s birthday", Icons.Outlined.Cake, false)) }
-        a[Q.PAYDAY]?.toIntOrNull()?.takeIf { a[Q.PAY_RHYTHM] == "Once a month" && daysUntilPayday(java.time.LocalDate.now(), it) == 0L }
-            ?.let { add(DayItem(null, "Payday", CardKind.Money.icon, false)) }
-    }
-    val timed = items.filter { it.time != null }.sortedBy { it.time }
-    val anytime = items.filter { it.time == null }
-
-    // The line: your day from waking to bed, work as a soft band, plans as dots, the sun where you are now.
-    val span = (sleep - wake).toFloat()
-    fun x(m: Int) = ((m - wake) / span).coerceIn(0f, 1f)
-    val track = c.chip
-    val faded = c.subtext.copy(alpha = 0.5f)
-    Canvas(Modifier.fillMaxWidth().height(16.dp)) {
-        val y = size.height / 2
-        val r = 6.dp.toPx()
-        val w = size.width - 2 * r
-        drawLine(track, Offset(r, y), Offset(r + w, y), 4.dp.toPx(), StrokeCap.Round)
-        drawLine(tint.copy(alpha = 0.75f), Offset(r, y), Offset(r + w * x(nowOn), y), 4.dp.toPx(), StrokeCap.Round)
-        timed.forEach { it ->
-            if (it.end != null) drawLine(tint.copy(alpha = 0.35f), Offset(r + w * x(it.time!!), y), Offset(r + w * x(it.end), y), 10.dp.toPx(), StrokeCap.Round)
-        }
-        timed.forEach { it ->
-            if (it.end == null) drawCircle(if (it.done) faded else tint, 4.dp.toPx(), Offset(r + w * x(it.time!!), y))
-        }
-        drawCircle(Color(0xFFF6D58E), r, Offset(r + w * x(nowOn), y))
-    }
-    Spacer(Modifier.height(10.dp))
-    if (!wide) {
-        val next = timed.firstOrNull { !it.done && it.time!! >= nowOn } ?: timed.last()
-        Small("Next: ${hhmm(next.time!!)} ${next.label}", 2)
-        return
-    }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        // Timed things in order, then things for any time today, and bed to close the day.
-        val bed = timed.first { it.label == "Bed" && it.time == sleep }
-        (timed.filter { it !== bed } + anytime + bed).forEach { item -> DayChip(item, tint) }
-    }
-}
-
-private fun hhmm(m: Int) = "%02d:%02d".format((m / 60) % 24, m % 60)
-
-/** One thing on the day. Done things fade back. */
-@Composable
-private fun DayChip(item: DayItem, tint: Color) {
-    val c = Stratas.colors
-    val alpha = if (item.done) 0.45f else 1f
-    Row(
-        Modifier.clip(RoundedCornerShape(50)).background(c.chip.copy(alpha = if (item.done) 0.5f else 1f)).padding(horizontal = 12.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        when {
-            item.done -> Icon(Icons.Outlined.CheckCircle, null, tint = tint.copy(alpha = alpha), modifier = Modifier.size(14.dp))
-            item.time != null -> Text(hhmm(item.time), style = MaterialTheme.typography.bodySmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = tint)
-            item.icon != null -> Icon(item.icon, null, tint = tint, modifier = Modifier.size(14.dp))
-        }
-        Spacer(Modifier.width(6.dp))
-        Text(item.label, style = MaterialTheme.typography.bodyMedium, color = c.text.copy(alpha = alpha), maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}

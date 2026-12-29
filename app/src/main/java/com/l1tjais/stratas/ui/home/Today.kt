@@ -73,6 +73,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.l1tjais.stratas.data.Board
 import com.l1tjais.stratas.data.Days
 import com.l1tjais.stratas.data.Q
@@ -241,9 +242,13 @@ fun CardGrid(cards: List<Placed>) {
 
 // ---------- The main card ----------
 
-private enum class NowKind { Late, Morning, One, OverGoal, Evening, Wrapped, Birthday, OneDone, Pick }
+private enum class NowKind { Late, Morning, Soon, One, OverGoal, Evening, Wrapped, Birthday, OneDone, Pick }
 
-private class Now(val kind: NowKind, val label: String, val icon: ImageVector, val title: String, val line: String?, val step: Pair<com.l1tjais.stratas.data.Goal, com.l1tjais.stratas.data.Step>? = null)
+private class Now(
+    val kind: NowKind, val label: String, val icon: ImageVector, val title: String, val line: String?,
+    val step: Pair<com.l1tjais.stratas.data.Goal, com.l1tjais.stratas.data.Step>? = null,
+    val entry: DayEntry? = null,
+)
 
 /** Picks the one thing that matters right now, from your answers, your day and your phone time. */
 @Composable
@@ -260,7 +265,10 @@ private fun rememberNow(): Now {
     val goalMs = a.float(Q.SCREEN_GOAL)?.let { (it * 3_600_000).toLong() }
     val bday = nextBirthday(a)?.takeIf { it.inDays == 0L && d.text("bday_seen") != it.name }
     val goals = com.l1tjais.stratas.data.Goals.get(androidx.compose.ui.platform.LocalContext.current)
-    val instead = a.list(Q.INSTEAD).let { if (it.isEmpty()) null else it[(LocalDate.now().dayOfYear + (d.int("instead") ?: 0)) % it.size] }
+    val day = buildDay(env, env.board)
+    // Something with a set time in the next 45 minutes, like a plan or a habit.
+    val soon = day.next?.takeIf { it.tickable && (it.time ?: 0) - day.now in 0..45 }
+    val nextLater = day.next?.takeIf { it != soon }
     return when {
         isLate(now, wake, sleep) -> Now(NowKind.Late, "Bedtime", Icons.Outlined.Bedtime, "It's past your bedtime", "Sleep beats scrolling. Everything will still be here tomorrow.")
         bday != null -> Now(NowKind.Birthday, "Today", Icons.Outlined.Cake, "It's ${bday.name}'s birthday", "Call them, or send a message from the heart.")
@@ -269,10 +277,21 @@ private fun rememberNow(): Now {
             "How you slept and your one thing" + (if (a.hasArea(Area.Plans)) ", plus anything else on today." else "."),
         )
         eveningDue(a, d, now) -> Now(NowKind.Evening, "This evening", Icons.Outlined.Bedtime, "How did today go?", "A 30-second look back before bed.")
-        one != null && !oneDone -> Now(NowKind.One, "Your one thing", Icons.Outlined.Flag, one, "Do this and today counts.")
+        soon != null -> {
+            val inMin = (soon.time ?: 0) - day.now
+            Now(
+                NowKind.Soon, "Coming up", soon.icon, soon.label,
+                "At ${hhmm(soon.time ?: 0)}, " + (if (inMin <= 1) "right about now." else "in $inMin min."),
+                entry = soon,
+            )
+        }
+        one != null && !oneDone -> Now(
+            NowKind.One, "Your one thing", Icons.Outlined.Flag, one,
+            "Do this and today counts." + (nextLater?.let { " Next on your day: ${it.label} at ${hhmm(it.time ?: 0)}." } ?: ""),
+        )
         todayMs != null && goalMs != null && todayMs > goalMs -> Now(
-            NowKind.OverGoal, "Phone time", Icons.Outlined.PhoneAndroid, "You've hit today's phone goal",
-            "${duration(todayMs)} so far." + (instead?.let { " Maybe ${it.lowercase()} instead?" } ?: " Time to put it down."),
+            NowKind.OverGoal, "Phone time", Icons.Outlined.PhoneAndroid, "You're over today's phone goal",
+            "Your goal was ${duration(goalMs)}. Put it down now and the rest of the day is yours.",
         )
         d.text(Days.EVENING) == "done" -> {
             val did = doneThings(a, d, env.insights, LocalDate.now()).size
@@ -317,8 +336,20 @@ private fun HeroCard(hero: Hero, phase: SkyPhase, showDayLine: Boolean) {
             .padding(22.dp)
             .animateContentSize(),
     ) {
-        SectionLabel(now.label, now.icon, color = soft)
-        Spacer(Modifier.height(10.dp))
+        val day = buildDay(env, env.board)
+        val ticks = day.tickables
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { SectionLabel(now.label, now.icon, color = soft) }
+            // How much of today's list is done, at a glance. Tapping opens your whole day.
+            // When the "Your day" card is on Today it already shows this, so the main card leaves it out.
+            if (showDayLine && ticks.isNotEmpty() && now.kind != NowKind.Late) {
+                Ring(
+                    ticks.count { it.done }.toFloat() / ticks.size, ink.copy(alpha = 0.9f), 46.dp, 4.dp, ink.copy(alpha = 0.18f),
+                    modifier = Modifier.clip(CircleShape).clickable { env.openTab(Tab.Day) },
+                ) { Text("${ticks.count { it.done }}/${ticks.size}", style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, letterSpacing = 0.sp), color = ink) }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
         Text(now.title, style = MaterialTheme.typography.headlineSmall, color = ink)
         now.line?.let {
             Spacer(Modifier.height(6.dp))
@@ -334,6 +365,10 @@ private fun HeroCard(hero: Hero, phase: SkyPhase, showDayLine: Boolean) {
                     HeroGhost("Change", ink) { picking = true }
                 }
                 NowKind.OverGoal -> HeroButton("Put the phone down", ink, from, env.close)
+                NowKind.Soon -> {
+                    HeroButton("Done", ink, from) { now.entry?.toggle?.invoke() }
+                    HeroGhost("See your day", ink) { env.openTab(Tab.Day) }
+                }
                 NowKind.OneDone -> {
                     HeroButton("Put the phone down", ink, from, env.close)
                     HeroGhost("Undo", ink) { d.put(Days.ONE_DONE, null); com.l1tjais.stratas.ui.progress.oneThingDone(goals, d, false) }

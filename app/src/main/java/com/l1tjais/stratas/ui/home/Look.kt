@@ -6,7 +6,6 @@ import androidx.compose.material.icons.outlined.EventNote
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.MonitorWeight
-import androidx.compose.material.icons.outlined.Park
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Timeline
@@ -55,7 +54,6 @@ enum class SkySize(val label: String, val dp: Int) { Tall("Tall", 300), Short("S
 enum class CardKind(val title: String, val icon: ImageVector, val area: Area?, val tint: Tint, val line: String) {
     Day("Your day", Icons.Outlined.Timeline, null, Tint.Gold, "Your day in one line, from wake-up to bed"),
     ScreenTime("Screen time", Icons.Outlined.PhoneAndroid, null, Tint.Gold, "Today against your goal"),
-    Instead("Instead of scrolling", Icons.Outlined.Park, null, Tint.Sage, "Something you'd rather do"),
     Goal("Your 3 months", Icons.Outlined.Flag, null, Tint.Lavender, "Where you're heading, and why"),
     Goals("Goals", Icons.Outlined.TrendingUp, null, Tint.Lavender, "How far along, and the next step"),
     Learning("What I'm learning", Icons.Outlined.Insights, null, Tint.Sky, "Your busiest hour and biggest pull"),
@@ -106,7 +104,6 @@ fun defaultCards(a: Answers): List<Placed> {
         Area.Mind.title -> CardKind.Mood
         else -> null
     } ?: when {
-        a.list(Q.INSTEAD).isNotEmpty() -> CardKind.Instead
         else -> CardKind.entries.firstOrNull { it.area != null && it.available(a) } ?: CardKind.Goal
     }
     return listOf(Placed(CardKind.Day, true, CardKind.Day.tint), Placed(CardKind.ScreenTime, false, CardKind.ScreenTime.tint), Placed(focus, false, focus.tint), Placed(CardKind.Goals, true, CardKind.Goals.tint))
@@ -118,7 +115,7 @@ fun Board.sky(): SkySize = SkySize.entries.firstOrNull { it.name == this[Board.S
 
 /** The tabs between Today and You. */
 enum class Tab(val label: String, val area: Area?) {
-    Today("Today", null), Life("Life", null), Progress("Progress", null),
+    Today("Today", null), Day("Your day", null), Life("Life", null), Progress("Progress", null),
     Money("Money", Area.Money), Health("Health", Area.Health), People("People", Area.People),
     Habits("Habits", Area.Habits), Plans("Plans", Area.Plans), Mind("Mind", Area.Mind),
     You("You", null);
@@ -133,7 +130,7 @@ fun availableTabs(a: Answers) = Tab.entries.filter { it.area == null || a.hasAre
 /** Your tabs, in your order. Today and You are always there. */
 fun Board.tabs(a: Answers): List<Tab> {
     val saved = if (this[Board.TABS] != null) list(Board.TABS).mapNotNull { n -> Tab.entries.firstOrNull { it.name == n } }
-    else listOf(Tab.Today, Tab.Life, Tab.Progress, Tab.You)
+    else listOf(Tab.Today, Tab.Day, Tab.Life, Tab.Progress, Tab.You)
     var t = saved.filter { it.area == null || a.hasArea(it.area) }.distinct()
     // Lists saved before Today and You could move held only the tabs between them.
     if (Tab.Today !in t) t = listOf(Tab.Today) + t
@@ -142,3 +139,16 @@ fun Board.tabs(a: Answers): List<Tab> {
 }
 
 fun Board.saveTabs(tabs: List<Tab>) = setList(Board.TABS, tabs.map { it.name })
+
+/** Once, for tab lists set before "Your day" existed: add it right after Today. */
+fun Board.offerDayTab(a: Answers) {
+    if (this["day_tab_offered"] != null) return
+    this["day_tab_offered"] = "yes"
+    if (this[Board.TABS] == null) return
+    val now = tabs(a)
+    if (Tab.Day !in now) saveTabs(now.toMutableList().apply { add(indexOf(Tab.Today) + 1, Tab.Day) })
+}
+
+/** A habit's usual time ("07:30"), or null for any time of day. */
+fun Board.habitTime(habit: String): String? = this["habit_time/$habit"]
+fun Board.setHabitTime(habit: String, time: String?) { this["habit_time/$habit"] = time }

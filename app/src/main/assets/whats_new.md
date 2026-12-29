@@ -1,27 +1,26 @@
-# Widgets
-- New "Your one thing" widget for your home screen. It shows the one thing that matters today over a small sunrise sky that changes with the time of day, in dark or light to match Stratas.
-- Tick your one thing off right from the widget, or tap Undo. If it's a step of a goal, the step is ticked too.
-- Pick or change your one thing in a small window, without opening the whole app. Your next goal steps are offered first.
-- If you track health or habits, the widget also has one-tap buttons to add a glass of water and tick off your next habit.
-- Make it any size: one row shows just a tick circle and your one thing, bigger sizes add the buttons.
-- After your bedtime the widget turns to night and just says good night.
-- The same widget works on the Galaxy Flip's small outside screen, so you can tick off your one thing without opening the phone.
+# Your day, in full
+- New "Your day" tab: your whole day hour by hour, from waking up to bed, with a marker showing where you are now.
+- Plans and habits sit at their hour. Anything without a time is listed under "Any time today".
+- Tick things off right there. Things still to do come first, and finished ones fade.
+- Give a habit a time by tapping the little clock next to it, or leave it for any time today.
+- Hours that have already passed with nothing in them fold away, so you never scroll far to reach now.
+- The "Your day" card on Today is now a quick look: how much is done, what's next and how soon, with a button to see the whole day. If you remove the tab, the button still opens it.
 
-# How to add the widgets
-- Home screen: touch and hold an empty spot, tap Widgets, find Stratas, and drag "Your one thing" where you want it.
-- Flip cover screen: open Settings, Cover screen, Widgets, and turn on "Stratas: your one thing".
+# Flowers
+- Every habit you tick off grows its own flower, so ticking off 7 habits gives you 7 flowers.
+- Flowers are bigger, with petals and stems, and grow on the hill where the cards never cover them.
 
-# Goals and progress
-- The Progress tab is now the home of your goals. Each goal shows where you started, where you are now, what's left, the date, and the next small step.
-- Stratas suggests goals from your setup answers (your goal weight, phone time, saving and habits), each with first steps ready. Add one as it is, or change it first.
-- Make your own goal: weight, phone time, saving money, a habit, any number you can count, or just a list of steps.
-- Weight, phone time and habit goals fill in by themselves from what you already log. Nothing is made up: no data, no number.
-- See each goal's line over weeks or months.
-- Small moments to celebrate when you pass a quarter, halfway, three quarters and the finish.
-- When a step waits a while, Stratas offers a smaller one, or more time. No guilt.
-- How life feels: your 1 to 10 answers from setup, with a quick check-in every two weeks to see them move.
-- Arrange Progress: put goals in your order and hide what you don't need.
+# A smarter main card
+- When a plan or habit is coming up within 45 minutes, the main card shows it with a Done button.
+- Your one thing also tells you what's next on your day.
+- Over your phone goal, the card now says "You're over today's phone goal" and reminds you what your goal was, instead of repeating the same number as the Screen time card.
 
-# Today
-- When you haven't picked your one thing, the main card offers your next goal step. Tick it off on Today and the step is ticked too.
-- A new Goals card shows your top goal and its next step.
+# More visual cards
+- Screen time: a ring that fills toward your goal, and on a wide card your last days as small bars.
+- Habits, Water and Money: rings that show how far along you are.
+- Weight: a line of the weights you've logged.
+- Mood (wide card): your week as dots.
+- What I'm learning: your phone time across the hours of the day.
+
+# Removed
+- The "Instead of scrolling" card.
