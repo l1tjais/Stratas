@@ -450,7 +450,7 @@ private fun LearnChapter(a: Answers) {
     }
 
     val data by produceState<Pair<Insights?, List<String>>?>(null, access) {
-        value = withContext(Dispatchers.Default) { UsageInsights.compute(context) to UsageInsights.recentApps(context) }
+        value = withContext(Dispatchers.Default) { runCatching { UsageInsights.compute(context) }.getOrNull() to runCatching { UsageInsights.recentApps(context) }.getOrDefault(emptyList()) }
     }
     StratasCard {
         Row(verticalAlignment = Alignment.CenterVertically) {

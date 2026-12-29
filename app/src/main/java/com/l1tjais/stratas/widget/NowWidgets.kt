@@ -57,7 +57,7 @@ class WidgetActions : BroadcastReceiver() {
             Action.Undo -> d.put(Days.ONE_DONE, null)
             Action.Water -> d.put(Days.WATER, (d.int(Days.WATER) ?: 0) + 1)
             Action.Habit -> intent.getStringExtra("habit")?.let { h -> if (h !in d.doneHabits()) d.toggleHabit(h) }
-            Action.BirthdaySeen -> d.put("bday_seen", com.l1tjais.stratas.ui.home.nextBirthday(Answers.get(context))?.name)
+            Action.BirthdaySeen -> d.put("bday_seen", com.l1tjais.stratas.ui.home.nextBirthday(Answers.get(context), d.today())?.name)
             else -> Unit
         }
         // A one thing that is a goal step gets ticked on the goal too.

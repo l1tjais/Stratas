@@ -80,6 +80,9 @@ class MainActivity : ComponentActivity() {
                     },
                 )
             }
+            // The sunrise belongs to opening Stratas on its main screen. Coming back to setup (changing
+            // answers) or another screen drops it, so it doesn't play later when you close that screen.
+            if (sunrise && screen != Screen.Home) androidx.compose.runtime.SideEffect { sunrise = false }
             // The main screen notes its own tabs.
             LaunchedEffect(screen) { if (screen != Screen.Setup && screen != Screen.Home) AppJournal.onScreen(screen.label) }
             // The sky sits behind the status bar, so its icons follow the sky: dark on a pale sky, light otherwise.

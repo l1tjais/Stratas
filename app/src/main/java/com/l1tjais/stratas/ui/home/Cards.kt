@@ -89,6 +89,8 @@ class Env(
     val onAllowUsage: () -> Unit,
     val openTab: (Tab) -> Unit,
     val close: () -> Unit,
+    /** Changes every minute, so screens that show "now" redraw. */
+    val minute: Int = 0,
 )
 
 val LocalEnv = compositionLocalOf<Env> { error("No Env") }
@@ -337,7 +339,8 @@ private fun ColumnScope.WaterBody(wide: Boolean) {
     }
     if (wide) {
         Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        // Wraps onto a second line when the goal has more glasses than fit across a narrow phone.
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             repeat(goal) { i -> Icon(Icons.Outlined.WaterDrop, null, tint = if (i < n) tint else c.chip, modifier = Modifier.size(22.dp)) }
         }
     }
@@ -487,7 +490,7 @@ private fun ColumnScope.PeopleBody(wide: Boolean) {
     val c = Stratas.colors
     val people = env.answers.records(Q.PEOPLE)
     if (people.isEmpty()) return Empty("Add the people who matter, and never miss a birthday.", "Add people", env.onEditAnswers)
-    val b = nextBirthday(env.answers)
+    val b = nextBirthday(env.answers, env.days.today())
     if (b != null) {
         Big(b.name)
         Small(
@@ -567,7 +570,7 @@ private fun ColumnScope.MoodBody(wide: Boolean) {
     Spacer(Modifier.weight(1f))
     MoodRow(mood, if (wide) 34.dp else 21.dp) { env.days.put(Days.MOOD, it) }
     if (wide) {
-        val week = (6 downTo 0).map { env.days.int(Days.MOOD, LocalDate.now().minusDays(it.toLong())) }
+        val week = (6 downTo 0).map { env.days.int(Days.MOOD, env.days.today().minusDays(it.toLong())) }
         if (week.count { it != null } >= 2) {
             Spacer(Modifier.height(12.dp))
             MoodWeek(week)

@@ -54,7 +54,7 @@ data class WidgetNow(
             val info = dayLeft(now, wake, sleep)
             val one = d.text(Days.ONE)
             val oneDone = d.text(Days.ONE_DONE) == "yes"
-            val bday = nextBirthday(a)?.takeIf { it.inDays == 0L && d.text("bday_seen") != it.name }
+            val bday = nextBirthday(a, d.today())?.takeIf { it.inDays == 0L && d.text("bday_seen") != it.name }
             return when {
                 bday != null -> WidgetNow(
                     Kind.Birthday, "TODAY", "It's ${bday.name}'s birthday", "Call them, or send a message from the heart.",

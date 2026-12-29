@@ -32,7 +32,7 @@ private fun good(a: Answers, d: Days, ins: Insights?, day: LocalDate) = doneThin
 
 /** Good days in a row, up to and including today once today is good. */
 fun goodStreak(a: Answers, d: Days, ins: Insights?): Int {
-    var day = LocalDate.now()
+    var day = d.today()
     if (!good(a, d, ins, day)) day = day.minusDays(1)
     var n = 0
     while (n < 60 && good(a, d, ins, day)) { n++; day = day.minusDays(1) }
@@ -53,7 +53,7 @@ fun skyLife(a: Answers, d: Days, ins: Insights?): SkyLife {
 
 /** One flower per thing done today, where every habit ticked off is its own flower. */
 fun flowerCount(a: Answers, d: Days, ins: Insights?): Int {
-    val today = LocalDate.now()
+    val today = d.today()
     val habits = d.doneHabits(today).count { it in a.list(Q.HABITS_BUILD) }
     val others = doneThings(a, d, ins, today).count { !it.endsWith("habit") && !it.endsWith("habits") }
     return habits + others
@@ -62,7 +62,7 @@ fun flowerCount(a: Answers, d: Days, ins: Insights?): Int {
 /** In plain words, what the sky is showing and why. */
 fun skyStory(a: Answers, d: Days, ins: Insights?): String {
     val life = skyLife(a, d, ins)
-    val today = doneThings(a, d, ins, LocalDate.now())
+    val today = doneThings(a, d, ins, d.today())
     val parts = buildList {
         if (life.trees > 0) add(if (life.trees == 1) "1 tree for a good day" else "${life.trees} trees for ${life.trees} good days in a row")
         val n = flowerCount(a, d, ins)

@@ -116,6 +116,14 @@ fun MainShell(updateState: UpdateState, actions: ShellActions, phase: SkyPhase =
     var access by remember { mutableStateOf(UsageInsights.hasAccess(context)) }
     var refresh by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { access = UsageInsights.hasAccess(context); refresh++ }
+    // A minute tick, so what's "now" (the main card, your day, bedtime, a new day at midnight)
+    // stays right while Stratas is open.
+    val minute by produceState(0) {
+        while (true) {
+            kotlinx.coroutines.delay(60_000 - System.currentTimeMillis() % 60_000 + 200)
+            value++
+        }
+    }
     // First: still looking. Second: what was found, if anything.
     val usage by produceState(false to (null as com.l1tjais.stratas.learn.Insights?), access, refresh) {
         value = true to if (access) withContext(Dispatchers.Default) { runCatching { UsageInsights.compute(context) }.getOrNull() } else null
@@ -155,6 +163,7 @@ fun MainShell(updateState: UpdateState, actions: ShellActions, phase: SkyPhase =
             if (t == Tab.Day && Tab.Day !in tabs) dayOpen = true else tabName = t.name
         },
         close = { (context as? Activity)?.moveTaskToBack(true) },
+        minute = minute,
     )
     CompositionLocalProvider(LocalEnv provides env) {
         Column(Modifier.fillMaxSize().background(Stratas.colors.background)) {
@@ -419,7 +428,7 @@ internal fun WeekCard() {
     val c = Stratas.colors
     val a = env.answers
     val d = env.days
-    val today = LocalDate.now()
+    val today = d.today()
     val week = (6 downTo 0).map { today.minusDays(it.toLong()) }
     val habits = a.list(Q.HABITS_BUILD)
     StratasCard {

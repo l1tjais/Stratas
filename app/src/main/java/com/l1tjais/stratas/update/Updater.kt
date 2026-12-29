@@ -90,7 +90,8 @@ object Updater {
     /** Called when you tap Update: finishes the download if needed, then installs. */
     suspend fun installUpdate(context: Context, release: Release) {
         com.l1tjais.stratas.Away.markOwnTrip()
-        if (!lock.tryLock()) return
+        // If a check is still running (it may be fetching this very update), wait for it rather than ignore the tap.
+        lock.lock()
         try {
             val apk = try {
                 download(context, release, showProgress = true)

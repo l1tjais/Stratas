@@ -6,6 +6,8 @@ import androidx.compose.runtime.snapshots.SnapshotStateMap
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
 
 /** A small saved key-value store whose changes show on screen at once. Kept only on this phone. */
 open class KeyStore(context: Context, file: String) {
@@ -61,30 +63,38 @@ class Board private constructor(context: Context) : KeyStore(context, "board") {
  * Keys look like "2026-12-29/water".
  */
 class Days private constructor(context: Context) : KeyStore(context, "days") {
-    fun key(what: String, day: LocalDate = LocalDate.now()) = "$day/$what"
+    private val answers by lazy { Answers.get(context) }
 
-    fun int(what: String, day: LocalDate = LocalDate.now()) = this[key(what, day)]?.toIntOrNull()
-    fun float(what: String, day: LocalDate = LocalDate.now()) = this[key(what, day)]?.toFloatOrNull()
-    fun text(what: String, day: LocalDate = LocalDate.now()) = this[key(what, day)]
-    fun put(what: String, value: Any?, day: LocalDate = LocalDate.now()) = set(key(what, day), value?.toString())
+    /**
+     * The day you're living, which is the calendar day except late at night when your bedtime is
+     * after midnight: until bedtime, things you tick off still count for the evening you're in.
+     */
+    fun today(): LocalDate = dayOf(LocalDateTime.now(), answers[Q.SLEEP], answers[Q.WAKE])
 
-    fun doneHabits(day: LocalDate = LocalDate.now()) = list(key(HABITS, day))
-    fun toggleHabit(habit: String, day: LocalDate = LocalDate.now()) {
+    fun key(what: String, day: LocalDate = today()) = "$day/$what"
+
+    fun int(what: String, day: LocalDate = today()) = this[key(what, day)]?.toIntOrNull()
+    fun float(what: String, day: LocalDate = today()) = this[key(what, day)]?.toFloatOrNull()
+    fun text(what: String, day: LocalDate = today()) = this[key(what, day)]
+    fun put(what: String, value: Any?, day: LocalDate = today()) = set(key(what, day), value?.toString())
+
+    fun doneHabits(day: LocalDate = today()) = list(key(HABITS, day))
+    fun toggleHabit(habit: String, day: LocalDate = today()) {
         val now = doneHabits(day)
         setList(key(HABITS, day), if (habit in now) now - habit else now + habit)
     }
 
     /** Days in a row the habit was done, counting today only once it's done. */
     fun streak(habit: String): Int {
-        var day = LocalDate.now()
+        var day = today()
         if (habit !in doneHabits(day)) day = day.minusDays(1)
         var n = 0
         while (habit in doneHabits(day) && n < 3650) { n++; day = day.minusDays(1) }
         return n
     }
 
-    fun plans(day: LocalDate = LocalDate.now()) = records(key(PLANS, day))
-    fun setPlans(items: List<Map<String, String>>, day: LocalDate = LocalDate.now()) = setRecords(key(PLANS, day), items)
+    fun plans(day: LocalDate = today()) = records(key(PLANS, day))
+    fun setPlans(items: List<Map<String, String>>, day: LocalDate = today()) = setRecords(key(PLANS, day), items)
 
     /** The newest weight you logged, and its day. */
     fun lastWeight(): Pair<LocalDate, Float>? = weights().lastOrNull()
@@ -111,6 +121,17 @@ class Days private constructor(context: Context) : KeyStore(context, "days") {
 
         @Volatile private var instance: Days? = null
         fun get(context: Context): Days =
-            instance ?: synchronized(this) { instance ?: Days(context).also { instance = it } }
+            instance ?: synchronized(this) { instance ?: Days(context.applicationContext).also { instance = it } }
+
+        /**
+         * Which day [now] belongs to. With a bedtime after midnight (like 01:00), the hours between
+         * midnight and bedtime still belong to the day before. Otherwise days change at midnight.
+         */
+        fun dayOf(now: LocalDateTime, sleep: String?, wake: String?): LocalDate {
+            val s = sleep?.let { runCatching { LocalTime.parse(it) }.getOrNull() } ?: return now.toLocalDate()
+            val w = wake?.let { runCatching { LocalTime.parse(it) }.getOrNull() } ?: LocalTime.of(7, 0)
+            val afterMidnight = s.isAfter(LocalTime.MIDNIGHT) && s.isBefore(LocalTime.NOON) && s.isBefore(w)
+            return if (afterMidnight && now.toLocalTime().isBefore(s)) now.toLocalDate().minusDays(1) else now.toLocalDate()
+        }
     }
 }

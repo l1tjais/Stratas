@@ -221,6 +221,9 @@ fun GoalEditor(answers: Answers, start: Goal?, isNew: Boolean, stepIdeas: List<S
                     if (!ready) return@AccentButton
                     val steps = if (isNew) (picked + listOfNotNull(own.trim().takeIf { it.isNotEmpty() })).distinct().map { Goal.newStep(it) } else start?.steps ?: emptyList()
                     val base = start ?: Goal(title = title, kind = k)
+                    // A new habit typed here joins your habits, so it can be ticked off on Today and Your day.
+                    val h = habit
+                    if (k == GoalKind.Habit && h != null && h !in answers.list(Q.HABITS_BUILD)) answers.setList(Q.HABITS_BUILD, answers.list(Q.HABITS_BUILD) + h)
                     onSave(
                         base.copy(
                             title = title.trim(), kind = k,

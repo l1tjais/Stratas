@@ -78,7 +78,8 @@ fun SetupScreen(answers: Answers, onFinish: () -> Unit, onClose: (() -> Unit)?) 
         index = to.coerceIn(0, list.lastIndex)
     }
     val last = index == list.lastIndex
-    BackHandler(enabled = index > 0) { go(index - 1) }
+    // Back goes to the chapter before. From the first one, when changing answers later, it closes setup.
+    BackHandler(enabled = index > 0 || onClose != null) { if (index > 0) go(index - 1) else onClose?.invoke() }
 
     val progress by animateFloatAsState(index / list.lastIndex.toFloat(), tween(900), label = "sky")
     val t = 0.45f + 0.55f * progress

@@ -107,7 +107,7 @@ fun TodayScreen(board: Board, phase: SkyPhase, editing: Boolean, onEditing: (Boo
     SkyPage(
         board = board,
         phase = phase,
-        kicker = "${today()} · ${phase.label()}",
+        kicker = "${today(env.days.today())} · ${phase.label()}",
         title = greeting() + (env.answers.name?.let { ", $it" } ?: ""),
         tall = true,
         action = {
@@ -263,7 +263,7 @@ private fun rememberNow(): Now {
     val oneDone = d.text(Days.ONE_DONE) == "yes"
     val todayMs = env.insights?.today?.screenMs
     val goalMs = a.float(Q.SCREEN_GOAL)?.let { (it * 3_600_000).toLong() }
-    val bday = nextBirthday(a)?.takeIf { it.inDays == 0L && d.text("bday_seen") != it.name }
+    val bday = nextBirthday(a, d.today())?.takeIf { it.inDays == 0L && d.text("bday_seen") != it.name }
     val goals = com.l1tjais.stratas.data.Goals.get(androidx.compose.ui.platform.LocalContext.current)
     val day = buildDay(env, env.board)
     // Something with a set time in the next 45 minutes, like a plan or a habit.
@@ -294,7 +294,7 @@ private fun rememberNow(): Now {
             "Your goal was ${duration(goalMs)}. Put it down now and the rest of the day is yours.",
         )
         d.text(Days.EVENING) == "done" -> {
-            val did = doneThings(a, d, env.insights, LocalDate.now()).size
+            val did = doneThings(a, d, env.insights, d.today()).size
             Now(NowKind.Wrapped, "Today", Icons.Outlined.CheckCircle, "Today's wrapped up", (if (did > 0) "You did $did ${if (did == 1) "thing" else "things"} today, and your sky shows it. " else "") + "Rest well.")
         }
         one != null -> Now(NowKind.OneDone, "Your one thing", Icons.Outlined.CheckCircle, "Done: $one", "That was the big one. The rest is a bonus.")
@@ -310,6 +310,8 @@ fun parseTime(s: String?): LocalTime? = s?.let { runCatching { LocalTime.parse(i
 /** True between your bedtime and an hour before you wake up. */
 fun isLate(now: LocalTime, wake: LocalTime, sleep: LocalTime): Boolean {
     val until = wake.minusHours(1)
+    // Bedtime an hour or less before waking leaves no night to speak of (rather than an endless one).
+    if (sleep == until) return false
     return if (sleep.isBefore(until)) !now.isBefore(sleep) && now.isBefore(until)
     else !now.isBefore(sleep) || now.isBefore(until)
 }
@@ -359,7 +361,7 @@ private fun HeroCard(hero: Hero, phase: SkyPhase, showDayLine: Boolean) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             when (now.kind) {
                 NowKind.Late -> HeroButton("Good night", ink, from, env.close)
-                NowKind.Birthday -> HeroButton("Done", ink, from) { d.put("bday_seen", nextBirthday(env.answers)?.name) }
+                NowKind.Birthday -> HeroButton("Done", ink, from) { d.put("bday_seen", nextBirthday(env.answers, d.today())?.name) }
                 NowKind.One -> {
                     HeroButton("Done", ink, from) { d.put(Days.ONE_DONE, "yes"); com.l1tjais.stratas.ui.progress.oneThingDone(goals, d, true) }
                     HeroGhost("Change", ink) { picking = true }
@@ -569,8 +571,8 @@ private fun Segment(text: String, on: Boolean, onClick: () -> Unit) {
 
 // ---------- Words ----------
 
-fun today(): String =
-    LocalDate.now().format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault())).uppercase(Locale.getDefault())
+fun today(day: LocalDate = LocalDate.now()): String =
+    day.format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault())).uppercase(Locale.getDefault())
 
 fun SkyPhase.label(): String = when (this) {
     SkyPhase.EarlyMorning -> "EARLY MORNING"

@@ -146,7 +146,7 @@ private fun morningSteps(a: Answers, d: Days): List<Step> = buildList {
         )
     })
     add(Step("Your one thing today", "The thing that makes today count. Stratas keeps it on top until it's done.") {
-        val yesterday = LocalDate.now().minusDays(1)
+        val yesterday = d.today().minusDays(1)
         val unfinished = d.text(Days.ONE, yesterday)?.takeIf { d.text(Days.ONE_DONE, yesterday) != "yes" }
         val ideas = (listOfNotNull(unfinished) + com.l1tjais.stratas.ui.progress.rememberNextStepTexts() + d.plans().mapNotNull { it["text"] } + a.list(Q.HABITS_BUILD) + a.list(Q.INSTEAD)).distinct().take(6)
         var key by remember { mutableIntStateOf(0) }

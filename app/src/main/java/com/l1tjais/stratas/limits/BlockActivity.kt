@@ -3,6 +3,8 @@ package com.l1tjais.stratas.limits
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -78,6 +80,7 @@ import java.time.LocalTime
  */
 class BlockActivity : ComponentActivity() {
     private var pkg by mutableStateOf<String?>(null)
+    private var granting = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
@@ -103,9 +106,16 @@ class BlockActivity : ComponentActivity() {
     }
 
     private fun keepGoing(p: String, mins: Int, why: String?) {
-        Limits.get(this).grantExtra(p, mins, why)
-        packageManager.getLaunchIntentForPackage(p)?.let { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-        finish()
+        if (granting) return
+        granting = true
+        lifecycleScope.launch {
+            // Counted from what's really been used today, so the extra minutes are always yours,
+            // even if the app was already well past its limit (say, the limit was set late in the day).
+            val used = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { runCatching { Limits.usedToday(this@BlockActivity, p) }.getOrDefault(0L) }
+            Limits.get(this@BlockActivity).grantExtra(p, mins, why, used)
+            packageManager.getLaunchIntentForPackage(p)?.let { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            finish()
+        }
     }
 
     companion object {

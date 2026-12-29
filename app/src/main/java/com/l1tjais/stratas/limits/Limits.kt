@@ -66,11 +66,18 @@ class Limits private constructor(context: Context) {
 
     fun allowedMillisToday(pkg: String): Long = ((minutes[pkg] ?: 0) + extraMinutesToday(pkg)) * 60_000L
 
-    fun grantExtra(pkg: String, mins: Int, reason: String?) {
+    /**
+     * Adds [mins] minutes from now. When today's use ([usedMs]) is already past what was allowed,
+     * the extra time starts from what was used, so it's never swallowed by time already spent.
+     */
+    fun grantExtra(pkg: String, mins: Int, reason: String?, usedMs: Long = 0L) {
         val d = today()
+        val base = minutes[pkg] ?: 0
+        val usedMins = ((usedMs + 59_999) / 60_000).toInt()
+        val extraNow = maxOf(extraMinutesToday(pkg), usedMins - base)
         prefs.edit()
             .putInt("ext/$d/$pkg", extensionsToday(pkg) + 1)
-            .putInt("extra/$d/$pkg", extraMinutesToday(pkg) + mins)
+            .putInt("extra/$d/$pkg", extraNow + mins)
             .apply()
         if (!reason.isNullOrBlank()) addReason(pkg, reason.trim())
         clearOldDays()

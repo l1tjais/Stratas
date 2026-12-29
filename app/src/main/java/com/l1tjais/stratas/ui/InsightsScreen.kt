@@ -89,7 +89,7 @@ fun InsightsBody() {
     val context = LocalContext.current
     val c = Stratas.colors
     val data by produceState<Pair<Insights?, AppJournal.Summary?>?>(null) {
-        value = withContext(Dispatchers.Default) { UsageInsights.compute(context) to AppJournal.summary(context) }
+        value = withContext(Dispatchers.Default) { runCatching { UsageInsights.compute(context) }.getOrNull() to runCatching { AppJournal.summary(context) }.getOrNull() }
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val ins = data?.first

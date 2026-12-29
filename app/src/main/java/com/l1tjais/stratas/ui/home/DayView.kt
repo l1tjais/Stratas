@@ -108,9 +108,12 @@ fun buildDay(env: Env, board: Board): DayPlan {
     val wake = mins(a[Q.WAKE]) ?: 7 * 60
     var sleep = mins(a[Q.SLEEP]) ?: 23 * 60
     if (sleep <= wake) sleep += 1440
-    fun onLine(m: Int) = if (m < wake - 60) m + 1440 else m
-    val now = onLine(nowT.hour * 60 + nowT.minute)
-    val today = LocalDate.now()
+    // Right now. With a bedtime after midnight, the time until bedtime is still the evening of this day.
+    val now = (nowT.hour * 60 + nowT.minute).let { if (sleep > 1440 && it < sleep - 1440) it + 1440 else it }
+    // Things with a time: only times up to an hour past a bedtime after midnight go after midnight.
+    // Earlier ones (like a 06:00 run before a 09:00 wake-up) stay in the morning, so nothing falls off the day.
+    fun onLine(m: Int) = if (sleep >= 1440 && m < wake - 60 && m <= sleep - 1440 + 60) m + 1440 else m
+    val today = d.today()
     val entries = buildList {
         add(DayEntry("wake", wake, "Wake up", Icons.Outlined.WbTwilight, Tint.Gold, now > wake))
         val ws = mins(a[Q.WORK_START])
@@ -134,7 +137,7 @@ fun buildDay(env: Env, board: Board): DayPlan {
         a.list(Q.HABITS_BUILD).forEach { h ->
             add(DayEntry("habit:$h", mins(board.habitTime(h))?.let(::onLine), h, Icons.Outlined.Repeat, Tint.Coral, h in doneHabits, toggle = { d.toggleHabit(h) }, habit = h))
         }
-        nextBirthday(a)?.takeIf { it.inDays == 0L }?.let { add(DayEntry("bday", null, "${it.name}'s birthday", Icons.Outlined.Cake, Tint.Rose, d.text("bday_seen") == it.name)) }
+        nextBirthday(a, today)?.takeIf { it.inDays == 0L }?.let { add(DayEntry("bday", null, "${it.name}'s birthday", Icons.Outlined.Cake, Tint.Rose, d.text("bday_seen") == it.name)) }
         a[Q.PAYDAY]?.toFloatOrNull()?.toInt()?.takeIf { a[Q.PAY_RHYTHM] == "Once a month" && daysUntilPayday(today, it) == 0L }
             ?.let { add(DayEntry("pay", null, "Payday", Icons.Outlined.AccountBalanceWallet, Tint.Gold, false)) }
         add(DayEntry("bed", sleep, "Bed", Icons.Outlined.Bedtime, Tint.Lavender, false))
@@ -233,7 +236,7 @@ fun DayPage(board: Board, phase: SkyPhase) {
     val day = buildDay(env, board)
     var timing by remember { mutableStateOf<String?>(null) }
     var adding by remember { mutableStateOf(false) }
-    val date = LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.getDefault())).uppercase(Locale.getDefault())
+    val date = env.days.today().format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.getDefault())).uppercase(Locale.getDefault())
 
     SkyPage(board, phase, date, "Your day") {
         // How it's going, at a glance.
@@ -301,8 +304,9 @@ fun DayPage(board: Board, phase: SkyPhase) {
 @Composable
 private fun Hours(day: DayPlan, onTime: (String) -> Unit) {
     val c = Stratas.colors
-    val firstHour = day.wake / 60
-    val lastHour = (day.sleep - 1) / 60
+    // From waking (or the earliest thing in the day) to bedtime (or the latest thing), so everything shows.
+    val firstHour = minOf(day.wake / 60, day.timed.minOfOrNull { it.time!! / 60 } ?: 24)
+    val lastHour = maxOf((day.sleep - 1) / 60, day.timed.maxOfOrNull { it.time!! / 60 } ?: 0)
     val work = day.timed.firstOrNull { it.end != null }
     for (h in firstHour..lastHour) {
         val start = h * 60
@@ -394,7 +398,7 @@ private fun HabitTimeDialog(habit: String, current: String?, onDone: (String?, B
     AlertDialog(
         onDismissRequest = { onDone(null, false) },
         containerColor = c.card,
-        title = { Text("When do you $habit?".let { if (habit.length > 18) "When for \"$habit\"?" else it }, style = MaterialTheme.typography.titleLarge, color = c.text) },
+        title = { Text((if (habit.length > 18) "When for \"$habit\"?" else "When do you ${habit.replaceFirstChar { it.lowercase() }}?"), style = MaterialTheme.typography.titleLarge, color = c.text) },
         text = {
             Column {
                 TimeSlider(time, "08:00", 5 * 60, 24 * 60, { time = it })
