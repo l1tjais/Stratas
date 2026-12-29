@@ -28,7 +28,8 @@ export KEYSTORE_FILE="$SIGNING_DIR/stratas-release.jks" BUILD_NUMBER
 APK_SRC=app/build/outputs/apk/release/app-release.apk
 APK="app/build/outputs/apk/release/Stratas-$VERSION.apk"
 cp "$APK_SRC" "$APK"
-"${ANDROID_HOME:-/opt/android-sdk}"/build-tools/*/apksigner verify "$APK"
+BT=$(ls -d "${ANDROID_HOME:-/opt/android-sdk}"/build-tools/* | sort -V | tail -1)
+java -jar "$BT/lib/apksigner.jar" verify "$APK"
 
 RELEASE_ID=$(gh api "repos/$REPO/releases" \
   -f tag_name="$TAG" -f target_commitish="$(git rev-parse HEAD)" \
