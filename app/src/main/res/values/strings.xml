@@ -1,3 +1,6 @@
 <resources>
     <string name="app_name">Stratas</string>
+    <string name="limit_watcher_label">Stratas app limits</string>
+    <string name="limit_watcher_summary">Covers an app when its time for today is up</string>
+    <string name="limit_watcher_description">Stratas uses this only to know which app is open, so it can cover an app once the daily time you chose for it is used up. It can\'t see what\'s on your screen or what you type, and nothing leaves your phone. Calls, messages and settings are never covered. You can turn this off here at any time.</string>
 </resources>

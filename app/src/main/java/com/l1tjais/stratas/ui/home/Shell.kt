@@ -120,6 +120,7 @@ fun MainShell(updateState: UpdateState, actions: ShellActions, phase: SkyPhase =
         value = true to if (access) withContext(Dispatchers.Default) { runCatching { UsageInsights.compute(context) }.getOrNull() } else null
     }
 
+    androidx.compose.runtime.LaunchedEffect(Unit) { board.offerDayCard(answers) }
     val tabs = board.tabs(answers)
     var tabName by rememberSaveable { mutableStateOf(startTab.name) }
     val tab = tabs.firstOrNull { it.name == tabName } ?: Tab.Today
@@ -295,7 +296,7 @@ private fun QuickAdd(onClose: () -> Unit) {
         Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Quick add", style = MaterialTheme.typography.headlineSmall, color = c.text)
             QuickRow(Icons.Outlined.Flag, Tint.Lavender, "My one thing today", d.text(Days.ONE) ?: "The one thing that matters") { dialog = "one" }
-            if (a.hasArea(Area.Plans)) QuickRow(Icons.Outlined.EventNote, Tint.Lavender, "A plan for today", "${d.plans().size} of 3 so far") { dialog = "plan" }
+            if (a.hasArea(Area.Plans) && d.plans().size < 3) QuickRow(Icons.Outlined.EventNote, Tint.Lavender, "A plan for today", "${d.plans().size} of 3 so far, with a time if you like") { dialog = "plan" }
             if (a.hasArea(Area.Health)) {
                 QuickRow(Icons.Outlined.WaterDrop, Tint.Sky, "A glass of water", "${d.int(Days.WATER) ?: 0} today") {
                     d.put(Days.WATER, (d.int(Days.WATER) ?: 0) + 1)
@@ -322,8 +323,8 @@ private fun QuickAdd(onClose: () -> Unit) {
             if (t != null) { d.put(Days.ONE, t); d.put(Days.ONE_DONE, null); onClose() }
             dialog = null
         }
-        "plan" -> TextDialog("A plan for today", "Like: call mum, gym at 6") { t ->
-            if (t != null) { d.setPlans((d.plans() + mapOf("text" to t)).takeLast(3)); onClose() }
+        "plan" -> PlanDialog { t, time ->
+            if (t != null) { d.setPlans(sortPlans(d.plans() + buildMap { put("text", t); time?.let { put("time", it) } }).take(3)); onClose() }
             dialog = null
         }
         "weight" -> WeightDialog(d.lastWeight()?.second ?: a.float(Q.WEIGHT) ?: 70f, a.metric(), { dialog = null }) { d.put(Days.WEIGHT, it); dialog = null; onClose() }
@@ -356,7 +357,7 @@ private fun QuickRow(icon: ImageVector, tint: Tint, title: String, line: String,
 private fun LifePage(board: Board, phase: SkyPhase) {
     val a = LocalEnv.current.answers
     SkyPage(board, phase, null, "Your life") {
-        Group(null, listOf(CardKind.ScreenTime, CardKind.Instead, CardKind.Learning))
+        Group(null, listOf(CardKind.Day, CardKind.ScreenTime, CardKind.Instead, CardKind.Learning))
         Area.entries.filter { a.hasArea(it) }.forEach { area -> Group(area.title, CardKind.entries.filter { it.area == area }) }
         Group("Where you're heading", listOf(CardKind.Goal))
     }
