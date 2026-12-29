@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -112,10 +113,14 @@ private fun YouChapter(a: Answers) {
 
 @Composable
 private fun DayChapter(a: Answers) {
-    Question("When do you usually wake up and go to sleep?", "Stratas uses this to know your mornings and evenings, and to notice late-night scrolling.") {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            TimeAnswer("Wake up", a[Q.WAKE], "07:00", { a[Q.WAKE] = it }, Modifier.weight(1f))
-            TimeAnswer("Sleep", a[Q.SLEEP], "23:00", { a[Q.SLEEP] = it }, Modifier.weight(1f))
+    Question("When do you usually wake up?") {
+        TimeSlider(a[Q.WAKE], "07:00", 4 * 60, 12 * 60, { a[Q.WAKE] = it })
+    }
+    Question("And go to sleep?", "Stratas uses this to know your evenings, and to notice late-night scrolling.") {
+        TimeSlider(a[Q.SLEEP], "23:00", 20 * 60, 27 * 60, { a[Q.SLEEP] = it }) { sleep ->
+            val wake = UsageInsights.minutesOf(a[Q.WAKE] ?: "07:00") ?: 420
+            val bed = UsageInsights.minutesOf(sleep) ?: 1380
+            "${hoursText(((wake - bed).mod(1440)) / 60f)} of sleep"
         }
     }
     Question("What fills most of your days?") {
@@ -125,11 +130,12 @@ private fun DayChapter(a: Answers) {
     if (busy) {
         Question("Which days, and what hours?") {
             Pills(listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"), { a.has(Q.WORK_DAYS, it) }) { a.toggle(Q.WORK_DAYS, it) }
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                TimeAnswer("Starts", a[Q.WORK_START], "09:00", { a[Q.WORK_START] = it }, Modifier.weight(1f))
-                TimeAnswer("Ends", a[Q.WORK_END], "17:00", { a[Q.WORK_END] = it }, Modifier.weight(1f))
-            }
+            Spacer(Modifier.height(16.dp))
+            Text("Starts", style = MaterialTheme.typography.bodySmall, color = Stratas.colors.subtext)
+            TimeSlider(a[Q.WORK_START], "09:00", 5 * 60, 14 * 60, { a[Q.WORK_START] = it })
+            Spacer(Modifier.height(8.dp))
+            Text("Ends", style = MaterialTheme.typography.bodySmall, color = Stratas.colors.subtext)
+            TimeSlider(a[Q.WORK_END], "17:00", 11 * 60, 24 * 60, { a[Q.WORK_END] = it })
         }
     }
     Question("When do you feel the most awake and sharp?", "Stratas will save the important things for then.") {
@@ -140,7 +146,8 @@ private fun DayChapter(a: Answers) {
 @Composable
 private fun AreasChapter(a: Answers) {
     Area.entries.chunked(2).forEach { pair ->
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Both cards in a row are as tall as the taller one.
+        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             pair.forEach { area ->
                 AreaTile(area.icon, area.title, area.line, a.hasArea(area), Modifier.weight(1f)) { a.toggle(Q.AREAS, area.name) }
             }
@@ -165,16 +172,23 @@ private fun MoneyChapter(a: Answers) {
     val cur = a[Q.CURRENCY] ?: ""
     Question("How does money come in?") {
         OnePill(listOf("Once a month", "Every two weeks", "Every week", "It varies", "No regular pay"), a[Q.PAY_RHYTHM]) { a[Q.PAY_RHYTHM] = it }
-        if (a[Q.PAY_RHYTHM] == "Once a month") {
-            Spacer(Modifier.height(12.dp))
-            TextAnswer(a[Q.PAYDAY], { a[Q.PAYDAY] = it }, "Payday, day of the month (like 15)", number = true)
+    }
+    if (a[Q.PAY_RHYTHM] == "Once a month") {
+        Question("Which day is payday?") {
+            ValueSlider(a.float(Q.PAYDAY), 15f, 1f..31f, 1f, { "The ${ordinal(it.toInt())}" }, { a.setNumber(Q.PAYDAY, it.toInt()) }, ends = "1st" to "31st")
         }
     }
+    // Bigger numbers for currencies where things cost more units.
+    val scale = when (cur) { "lei", "zł" -> 4f; "kr" -> 10f; else -> 1f }
+    fun money(v: Float) = "%,d %s".format(v.toInt(), cur).trim()
     Question("How much do you want to spend in a month?", "Everything except savings. A rough number is fine.") {
-        TextAnswer(a[Q.MONTHLY_BUDGET], { a[Q.MONTHLY_BUDGET] = it }, "Monthly spending", number = true, suffix = cur)
+        ValueSlider(a.float(Q.MONTHLY_BUDGET), 1500f * scale, 0f..6000f * scale, 50f * scale, ::money, { a.setNumber(Q.MONTHLY_BUDGET, it.toInt()) })
     }
     Question("And put aside each month?") {
-        TextAnswer(a[Q.SAVE_GOAL], { a[Q.SAVE_GOAL] = it }, "Monthly saving", number = true, suffix = cur)
+        ValueSlider(a.float(Q.SAVE_GOAL), 200f * scale, 0f..3000f * scale, 25f * scale, ::money, { a.setNumber(Q.SAVE_GOAL, it.toInt()) })
+    }
+    Question("How do you feel about money right now?") {
+        RatingSlider(a, "money")
     }
     Question("What would help most with money?", "Pick as many as you like.") {
         Pills(
@@ -187,27 +201,16 @@ private fun MoneyChapter(a: Answers) {
 @Composable
 private fun HealthChapter(a: Answers) {
     val metric = a.metric()
-    Question("Your height and weight", "Only you see this. It's the starting line for your progress.") {
-        if (metric) {
-            TextAnswer(a[Q.HEIGHT]?.let { "%.0f".format(it.toFloat()) }, { a[Q.HEIGHT] = it }, "Height", number = true, suffix = "cm")
-        } else {
-            val cm = a.float(Q.HEIGHT)
-            val totalIn = cm?.let { Math.round(it / 2.54f) }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                var ft by remember { mutableStateOf(totalIn?.div(12)?.toString() ?: "") }
-                var inch by remember { mutableStateOf(totalIn?.rem(12)?.toString() ?: "") }
-                fun save() {
-                    val f = ft.toFloatOrNull() ?: return
-                    a.setNumber(Q.HEIGHT, (f * 12 + (inch.toFloatOrNull() ?: 0f)) * 2.54f)
-                }
-                TextAnswer(ft, { ft = it; save() }, "Feet", Modifier.weight(1f), number = true, suffix = "ft")
-                TextAnswer(inch, { inch = it; save() }, "Inches", Modifier.weight(1f), number = true, suffix = "in")
-            }
-        }
-        Spacer(Modifier.height(10.dp))
-        WeightAnswer(a, Q.WEIGHT, "Weight now", metric)
-        Spacer(Modifier.height(10.dp))
-        WeightAnswer(a, Q.GOAL_WEIGHT, "Goal weight (optional)", metric)
+    Question("How tall are you?") {
+        ValueSlider(a.float(Q.HEIGHT), 172f, 140f..210f, if (metric) 1f else 2.54f, { cm ->
+            if (metric) "${cm.toInt()} cm" else Math.round(cm / 2.54f).let { "${it / 12} ft ${it % 12} in" }
+        }, { a.setNumber(Q.HEIGHT, it) })
+    }
+    Question("What do you weigh now?", "Only you see this. It's the starting line for your progress.") {
+        WeightSlider(a, Q.WEIGHT, metric, null)
+    }
+    Question("Is there a weight you're aiming for?", "Optional. Leave it untouched if not.") {
+        WeightSlider(a, Q.GOAL_WEIGHT, metric, a.float(Q.WEIGHT))
     }
     Question("What matters most for your body right now?") {
         Pills(
@@ -216,13 +219,21 @@ private fun HealthChapter(a: Answers) {
         ) { a.toggle(Q.HEALTH_FOCUS, it) }
     }
     Question("How active are your days?") {
-        OnePill(listOf("Mostly sitting", "A bit active", "Active", "Very active"), a[Q.ACTIVITY]) { a[Q.ACTIVITY] = it }
+        LevelSlider(a, Q.ACTIVITY, listOf(
+            "Mostly sitting" to "Desk, couch, car",
+            "A bit active" to "Some walking most days",
+            "Active" to "On your feet a lot, or training sometimes",
+            "Very active" to "Physical work or training most days",
+        ))
     }
     Question("How much sleep do you want each night?") {
         AmountSlider(a.float(Q.SLEEP_GOAL) ?: 8f, 5f..10f, 9, { "%s hours".format(it.toString().removeSuffix(".0")) }) { a.setNumber(Q.SLEEP_GOAL, Math.round(it * 2) / 2f) }
     }
     Question("A daily steps goal?") {
-        OnePill(listOf("5,000", "7,500", "10,000", "12,000", "No steps goal"), a[Q.STEPS_GOAL]) { a[Q.STEPS_GOAL] = it }
+        ValueSlider(a.float(Q.STEPS_GOAL), 8000f, 2000f..20000f, 500f, { "%,d steps".format(it.toInt()) }, { a.setNumber(Q.STEPS_GOAL, it.toInt()) }, detail = { "About ${"%.1f".format(Locale.US, it * 0.75f / 1000f)} km of walking" }, onClear = { a[Q.STEPS_GOAL] = null })
+    }
+    Question("How do you feel about your body and health right now?") {
+        RatingSlider(a, "health")
     }
     Question("Glasses of water a day?") {
         AmountSlider((a.int(Q.WATER_GOAL) ?: 8).toFloat(), 4f..12f, 7, { "${it.toInt()} glasses" }) { a.setNumber(Q.WATER_GOAL, it.toInt()) }
@@ -230,13 +241,14 @@ private fun HealthChapter(a: Answers) {
 }
 
 @Composable
-private fun WeightAnswer(a: Answers, key: String, label: String, metric: Boolean) {
+private fun WeightSlider(a: Answers, key: String, metric: Boolean, from: Float?) {
     val kg = a.float(key)
-    val shown = kg?.let { if (metric) "%.1f".format(Locale.US, it) else "%.1f".format(Locale.US, it * 2.20462f) }?.removeSuffix(".0")
-    TextAnswer(shown, { t ->
-        val v = t.toFloatOrNull()
-        a.setNumber(key, v?.let { if (metric) it else it / 2.20462f })
-    }, label, number = true, suffix = if (metric) "kg" else "lb")
+    fun show(v: Float) = if (metric) "%.1f kg".format(Locale.US, v).replace(".0 ", " ") else "${Math.round(v * 2.20462f)} lb"
+    ValueSlider(
+        kg, from ?: 75f, 40f..180f, if (metric) 0.5f else 0.4536f, ::show, { a.setNumber(key, Math.round(it * 10) / 10f) },
+        detail = from?.let { start -> { v: Float -> if (v < start) "${show(start - v)} to lose" else if (v > start) "${show(v - start)} to gain" else "Stay where you are" } },
+        onClear = if (from != null) ({ a[key] = null }) else null,
+    )
 }
 
 @Composable
@@ -279,6 +291,9 @@ private fun PeopleChapter(a: Answers) {
             }
         })
     }
+    Question("How connected do you feel to the people around you?") {
+        RatingSlider(a, "people")
+    }
     Question("What would you like to be better at?") {
         Pills(
             listOf("Remember birthdays", "Keep in touch", "Plan time together", "Remember what matters to them", "Be present, not on my phone"),
@@ -311,6 +326,15 @@ private fun HabitsChapter(a: Answers) {
         }
     }
     if (a.hasArea(Area.Mind)) {
+        Question("How stressed have you felt lately?") {
+            LevelSlider(a, "stress_level", listOf(
+                "Calm" to "Things feel under control",
+                "A bit" to "Some pressure, mostly fine",
+                "Quite stressed" to "It's on your mind a lot",
+                "Very stressed" to "Hard to switch off",
+                "Overwhelmed" to "Too much at once",
+            ))
+        }
         Question("How would you like to feel more often?") {
             Pills(listOf("Calm", "Less stressed", "Less anxious", "Happier", "More present", "More confident", "Rested"), { a.has(Q.MIND, it) }) { a.toggle(Q.MIND, it) }
         }
@@ -345,7 +369,10 @@ private fun PhoneChapter(a: Answers) {
     Question("Roughly how much time a day on your phone now?", "Your guess. Stratas will check it against the real number later.") {
         AmountSlider(a.float(Q.SCREEN_NOW) ?: 5f, 1f..12f, 21, ::hoursText) { a.setNumber(Q.SCREEN_NOW, Math.round(it * 2) / 2f) }
     }
-    Question("And where would you like it to be?") {
+    Question("How many times a day do you think you pick it up?") {
+        ValueSlider(a.float(Q.PICKUPS_GUESS), 60f, 10f..250f, 5f, { "${it.toInt()} times" }, { a.setNumber(Q.PICKUPS_GUESS, it.toInt()) })
+    }
+    Question("And where would you like your phone time to be?") {
         AmountSlider(a.float(Q.SCREEN_GOAL) ?: 2f, 0.5f..8f, 14, ::hoursText) { a.setNumber(Q.SCREEN_GOAL, Math.round(it * 2) / 2f) }
     }
     Question("What would you rather do with that time?", "Stratas will suggest these instead of scrolling.") {
@@ -355,16 +382,11 @@ private fun PhoneChapter(a: Answers) {
         ) { a.toggle(Q.INSTEAD, it) }
     }
     Question("How should Stratas nudge you?") {
-        val styles = listOf(
+        LevelSlider(a, Q.NUDGE, listOf(
             "Whisper" to "A soft hint, easy to ignore.",
             "Friendly" to "A kind reminder, like a friend would.",
             "Honest" to "Straight to the point, still kind.",
-        )
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            styles.forEach { (name, line) ->
-                ChoiceRow(name, line, a[Q.NUDGE] == name) { a[Q.NUDGE] = name }
-            }
-        }
+        ))
     }
 }
 
@@ -447,7 +469,7 @@ private fun LearnChapter(a: Answers) {
             Spacer(Modifier.height(8.dp))
             Fact("${duration(ins.screenPerDay)} a day on your phone" + (a.float(Q.SCREEN_NOW)?.let { " (you guessed ${hoursText(it)})" } ?: ""))
             Fact("Your busiest hour is ${hourName(ins.peakHour)}")
-            Fact("You unlock it about ${ins.unlocksPerDay.toInt()} times a day")
+            Fact("You unlock it about ${ins.unlocksPerDay.toInt()} times a day" + (a.int(Q.PICKUPS_GUESS)?.let { " (you guessed $it)" } ?: ""))
             ins.firstAfterUnlock.firstOrNull()?.let { Fact("After unlocking, you usually open ${it.first} first") }
         }
     }
@@ -520,6 +542,12 @@ private fun GoalChapter(a: Answers) {
     Question("Why does that matter to you?", "On hard days, Stratas will remind you of this.") {
         TextAnswer(a[Q.GOAL_WHY], { a[Q.GOAL_WHY] = it }, "Your reason, in your words", singleLine = false)
     }
+    Question("Right now, how do you feel about your phone habits?") {
+        RatingSlider(a, "phone")
+    }
+    Question("And about life overall?") {
+        RatingSlider(a, "life")
+    }
     val starts = listOf("Screen time") + Area.entries.filter { a.hasArea(it) }.map { it.title }
     Question("Where should Stratas start?", "One thing first. The rest follows.") {
         OnePill(starts, a[Q.FIRST_FOCUS]) { a[Q.FIRST_FOCUS] = it }
@@ -581,3 +609,29 @@ fun summary(a: Answers): List<String> = buildList {
     a[Q.FIRST_FOCUS]?.let { add("Starting with ${it.lowercase()}") }
     if (isEmpty()) add("Not much yet, and that's fine. Stratas learns as you go.")
 }
+
+/** A level picked on a slider with a few named stops, like "Mostly sitting" to "Very active". */
+@Composable
+fun LevelSlider(a: Answers, key: String, levels: List<Pair<String, String>>) {
+    val i = levels.indexOfFirst { it.first == a[key] }.takeIf { it >= 0 }
+    ValueSlider(
+        i?.toFloat(), (levels.size - 1) / 2f, 0f..(levels.size - 1).toFloat(), 1f,
+        { levels[Math.round(it)].first }, { a[key] = levels[Math.round(it)].first },
+        detail = { levels[Math.round(it)].second },
+        ends = levels.first().first to levels.last().first,
+    )
+}
+
+/** How you feel about one part of life today, 1 to 10. Kept as a starting point for progress. */
+@Composable
+fun RatingSlider(a: Answers, part: String) {
+    val key = "rating_$part"
+    ValueSlider(
+        a.float(key), 5f, 1f..10f, 1f,
+        { v -> "${v.toInt()} / 10" }, { a.setNumber(key, it.toInt()) },
+        detail = { v -> when (v.toInt()) { 1, 2 -> "Rough"; 3, 4 -> "Not great"; 5, 6 -> "Okay"; 7, 8 -> "Good"; else -> "Great" } },
+        ends = "Rough" to "Great",
+    )
+}
+
+private fun ordinal(n: Int) = "$n" + if (n in 11..13) "th" else when (n % 10) { 1 -> "st"; 2 -> "nd"; 3 -> "rd"; else -> "th" }
