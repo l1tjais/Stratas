@@ -21,6 +21,8 @@ import androidx.lifecycle.lifecycleScope
 import com.l1tjais.stratas.ui.home.MainShell
 import com.l1tjais.stratas.ui.home.ShellActions
 import com.l1tjais.stratas.ui.home.accent
+import com.l1tjais.stratas.ui.home.SkySize
+import com.l1tjais.stratas.ui.home.sky
 import com.l1tjais.stratas.data.Board
 import com.l1tjais.stratas.ui.StratasTheme
 import com.l1tjais.stratas.ui.UpdateDialog
@@ -81,14 +83,17 @@ class MainActivity : ComponentActivity() {
             // The main screen notes its own tabs.
             LaunchedEffect(screen) { if (screen != Screen.Setup && screen != Screen.Home) AppJournal.onScreen(screen.label) }
             // The sky sits behind the status bar, so its icons follow the sky: dark on a pale sky, light otherwise.
-            LaunchedEffect(phase, dark, sunrise) {
+            // With the sky turned off, they follow dark or light instead.
+            val board = remember { Board.get(applicationContext) }
+            val skyOff = board.sky() == SkySize.Off && screen == Screen.Home
+            LaunchedEffect(phase, dark, sunrise, skyOff) {
                 val clear = android.graphics.Color.TRANSPARENT
+                val paleTop = if (skyOff) !dark else phase.isBright && !sunrise
                 enableEdgeToEdge(
-                    statusBarStyle = if (phase.isBright && !sunrise) SystemBarStyle.light(clear, clear) else SystemBarStyle.dark(clear),
+                    statusBarStyle = if (paleTop) SystemBarStyle.light(clear, clear) else SystemBarStyle.dark(clear),
                     navigationBarStyle = if (dark) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear),
                 )
             }
-            val board = remember { Board.get(applicationContext) }
             StratasTheme(dark, board.accent()?.let { if (dark) it.dark else it.light }) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     val state by Updater.state.collectAsStateWithLifecycle()

@@ -312,7 +312,7 @@ private fun ColumnScope.WaterBody(wide: Boolean) {
     }
     Spacer(Modifier.height(12.dp))
     Spacer(Modifier.weight(1f))
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         MiniPill("+ Glass", { env.days.put(Days.WATER, n + 1) })
         if (n > 0) Box(
             Modifier.size(36.dp).clip(CircleShape).background(c.chip).clickable { env.days.put(Days.WATER, n - 1) },
@@ -516,15 +516,18 @@ private fun ColumnScope.MoodBody(wide: Boolean) {
     Small(if (mood == null) "Tap a face" else "Tap to change", 1)
     Spacer(Modifier.height(12.dp))
     Spacer(Modifier.weight(1f))
-    MoodRow(mood, if (wide) 34.dp else 26.dp) { env.days.put(Days.MOOD, it) }
+    MoodRow(mood, if (wide) 34.dp else 21.dp) { env.days.put(Days.MOOD, it) }
 }
 
 @Composable
 fun MoodRow(selected: Int?, iconSize: androidx.compose.ui.unit.Dp, onPick: (Int) -> Unit) {
     val c = Stratas.colors
     val tint = LocalTint.current.takeOrElse(c.accent)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Moods.forEachIndexed { i, (icon, label) -> MoodFace(icon, label, selected == i + 1, tint, iconSize) { onPick(i + 1) } }
+    // Each face gets an equal share of the width, so five always fit, even in a narrow card.
+    Row(Modifier.fillMaxWidth()) {
+        Moods.forEachIndexed { i, (icon, label) ->
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { MoodFace(icon, label, selected == i + 1, tint, iconSize) { onPick(i + 1) } }
+        }
     }
 }
 
@@ -533,7 +536,9 @@ private fun MoodFace(icon: ImageVector, label: String, on: Boolean, tint: Color,
     val c = Stratas.colors
     val color by animateColorAsState(if (on) tint else c.subtext.copy(alpha = 0.7f), tween(200), label = "mood")
     val scale by animateFloatAsState(if (on) 1.15f else 1f, tween(200), label = "moodScale")
-    Icon(icon, label, tint = color, modifier = Modifier.clip(CircleShape).clickable(onClick = onClick).size(size * scale))
+    Box(Modifier.size(size * 1.15f), contentAlignment = Alignment.Center) {
+        Icon(icon, label, tint = color, modifier = Modifier.clip(CircleShape).clickable(onClick = onClick).size(size * scale))
+    }
 }
 
 /** Ask for one line of text. Gives null when cancelled. */

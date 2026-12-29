@@ -11,6 +11,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -75,20 +77,17 @@ fun YouPage(board: Board, phase: SkyPhase, updateState: UpdateState, actions: Sh
 
             Setting("Accent color", "Buttons, the plus and the tabs")
             val accent = board.accent()
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Swatch(Brush.linearGradient(listOf(if (c.isDark) Dusk.accent else Daybreak.accent, if (c.isDark) Dusk.accent else Daybreak.accent)), accent == null) { board[Board.ACCENT] = null }
-                Tint.entries.forEach { t -> Swatch(Brush.linearGradient(listOf(t.color, t.color)), accent == t) { board[Board.ACCENT] = t.name } }
+            val usual = if (c.isDark) Dusk.accent else Daybreak.accent
+            SwatchRow(listOf(Brush.linearGradient(listOf(usual, usual))) + Tint.entries.map { Brush.linearGradient(listOf(it.color, it.color)) }, if (accent == null) 0 else accent.ordinal + 1) { i ->
+                board[Board.ACCENT] = if (i == 0) null else Tint.entries[i - 1].name
             }
             Spacer(Modifier.height(4.dp))
             Small(accent?.label ?: "Sunrise (the usual)", 1)
 
             Setting("Main card", "The big card on Today")
             val hero = board.hero()
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Hero.entries.forEach { h ->
-                    val (from, to) = h.colors(phase)
-                    Swatch(Brush.linearGradient(listOf(from, to)), hero == h) { board[Board.HERO] = h.name }
-                }
+            SwatchRow(Hero.entries.map { h -> h.colors(phase).let { (from, to) -> Brush.linearGradient(listOf(from, to)) } }, hero.ordinal) { i ->
+                board[Board.HERO] = Hero.entries[i].name
             }
             Spacer(Modifier.height(4.dp))
             Small(hero.label, 1)
@@ -140,18 +139,32 @@ private fun Setting(title: String, hint: String? = null) {
     Spacer(Modifier.height(10.dp))
 }
 
+/**
+ * Round color choices in one row. Every row has room for seven, so rows line up,
+ * and the circles shrink a little on narrow screens instead of wrapping or squashing.
+ */
 @Composable
-private fun Swatch(brush: Brush, selected: Boolean, onClick: () -> Unit) {
+private fun SwatchRow(brushes: List<Brush>, selected: Int, onPick: (Int) -> Unit) {
     val c = Stratas.colors
-    Box(
-        Modifier
-            .size(34.dp)
-            .clip(CircleShape)
-            .background(brush)
-            .border(if (selected) 3.dp else 1.dp, if (selected) c.text else c.line, CircleShape)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { if (selected) Icon(Icons.Outlined.Check, null, tint = Color.White, modifier = Modifier.size(16.dp)) }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        repeat(7) { i ->
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                val brush = brushes.getOrNull(i) ?: return@Box
+                val on = i == selected
+                Box(
+                    Modifier
+                        .widthIn(max = 40.dp)
+                        .fillMaxWidth()
+                        .aspectRatio(1f)
+                        .clip(CircleShape)
+                        .background(brush)
+                        .border(if (on) 3.dp else 1.dp, if (on) c.text else c.line, CircleShape)
+                        .clickable { onPick(i) },
+                    contentAlignment = Alignment.Center,
+                ) { if (on) Icon(Icons.Outlined.Check, null, tint = Color.White, modifier = Modifier.size(16.dp)) }
+            }
+        }
+    }
 }
 
 @Composable

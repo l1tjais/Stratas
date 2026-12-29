@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -154,7 +155,9 @@ fun SkyPage(
     }
     val onSky = if (skyDp == 0) c.text else if (phase.isBright) Color(0xFF33292B) else Color(0xFFFFF7F0)
     val onSkySoft = if (skyDp == 0) c.subtext else if (phase.isBright) Color(0xFF5C4A45) else Color(0xFFF3E4DC)
-    Column(Modifier.fillMaxSize().background(c.background).verticalScroll(rememberScrollState())) {
+    val scroll = rememberScrollState()
+    Box(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().background(c.background).verticalScroll(scroll)) {
         Box {
             if (skyDp > 0) SkyScene(phase, c.background, Modifier.fillMaxWidth().height(skyDp.dp + topInset))
             Column(
@@ -180,6 +183,16 @@ fun SkyPage(
                 Spacer(Modifier.height(24.dp))
             }
         }
+    }
+        // Once the page scrolls, a strip in the sky's top color sits behind the clock and icons, so they stay readable.
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val shown = if (skyDp == 0) 1f else (scroll.value / with(density) { 48.dp.toPx() }).coerceIn(0f, 1f)
+        if (shown > 0f) Box(
+            Modifier
+                .fillMaxWidth()
+                .height(topInset)
+                .background((if (skyDp == 0) c.background else phase.top).copy(alpha = shown)),
+        )
     }
 }
 
@@ -280,7 +293,7 @@ private fun HeroCard(hero: Hero, phase: SkyPhase) {
             Text(it, style = MaterialTheme.typography.bodyMedium, color = soft)
         }
         Spacer(Modifier.height(16.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             when (now.kind) {
                 NowKind.Late -> HeroButton("Good night", ink, from, env.close)
                 NowKind.Birthday -> HeroButton("Done", ink, from) { d.put("bday_seen", nextBirthday(env.answers)?.name) }
@@ -445,12 +458,10 @@ private fun EditRow(p: Placed, canUp: Boolean, canDown: Boolean, onUp: () -> Uni
             Segment("Full", p.wide) { onWide(true) }
             Spacer(Modifier.weight(1f))
             Row(
-                Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onTint).padding(horizontal = 10.dp, vertical = 8.dp),
+                Modifier.clip(RoundedCornerShape(50)).clickable(onClickLabel = "Change color", onClick = onTint).padding(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(18.dp).clip(CircleShape).background(p.tint.color))
-                Spacer(Modifier.width(6.dp))
-                Text(p.tint.label, style = MaterialTheme.typography.bodySmall, color = c.subtext)
+                Box(Modifier.size(22.dp).clip(CircleShape).background(p.tint.color))
             }
         }
     }

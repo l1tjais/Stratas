@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
@@ -67,6 +68,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.l1tjais.stratas.data.Answers
@@ -171,28 +173,34 @@ private val Tab.icon: ImageVector
 @Composable
 private fun BottomBar(tabs: List<Tab>, current: Tab, onTab: (Tab) -> Unit, onPlus: () -> Unit) {
     val c = Stratas.colors
-    val left = tabs.take((tabs.size + 1) / 2)
+    // The plus takes a slot of its own, the same width as a tab, so nothing overlaps whatever the number of tabs.
+    val left = tabs.take(tabs.size / 2)
     val right = tabs.drop(left.size)
+    val shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
     Box(Modifier.fillMaxWidth()) {
+        // The bar itself starts 20dp lower, so the plus can rise above it and still be tapped all over.
+        Box(Modifier.matchParentSize().padding(top = 20.dp).background(c.card, shape).border(1.dp, c.line, shape))
         Row(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
-                .background(c.card)
-                .border(1.dp, c.line, RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(horizontal = 8.dp)
-                .height(66.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .height(86.dp),
+            verticalAlignment = Alignment.Bottom,
         ) {
-            left.forEach { TabItem(it, it == current, Modifier.weight(1f)) { onTab(it) } }
-            Spacer(Modifier.width(72.dp))
-            right.forEach { TabItem(it, it == current, Modifier.weight(1f)) { onTab(it) } }
+            left.forEach { androidx.compose.runtime.key(it) { TabItem(it, it == current, Modifier.weight(1f)) { onTab(it) } } }
+            Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) { PlusButton(onPlus) }
+            right.forEach { androidx.compose.runtime.key(it) { TabItem(it, it == current, Modifier.weight(1f)) { onTab(it) } } }
         }
+    }
+}
+
+@Composable
+private fun PlusButton(onPlus: () -> Unit) {
+    val c = Stratas.colors
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
         Box(
             Modifier
-                .align(Alignment.TopCenter)
-                .offset(y = (-18).dp)
                 .size(58.dp)
                 .clip(CircleShape)
                 .background(Brush.linearGradient(listOf(c.accent, c.rose)))
@@ -208,12 +216,20 @@ private fun TabItem(tab: Tab, selected: Boolean, modifier: Modifier, onClick: ()
     val c = Stratas.colors
     val color by animateColorAsState(if (selected) c.accent else c.subtext, tween(200), label = "tab")
     Column(
-        modifier.clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick).padding(vertical = 8.dp),
+        modifier.height(66.dp).clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
         Icon(tab.icon, null, tint = color, modifier = Modifier.size(22.dp))
         Spacer(Modifier.height(3.dp))
-        Text(tab.label, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = MaterialTheme.typography.bodySmall.letterSpacing), color = color, maxLines = 1)
+        // The label shrinks a little rather than wrap or cut off, with five tabs or large system text.
+        androidx.compose.foundation.text.BasicText(
+            tab.label,
+            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp, color = color, textAlign = TextAlign.Center),
+            maxLines = 1,
+            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 12.sp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+        )
     }
 }
 
