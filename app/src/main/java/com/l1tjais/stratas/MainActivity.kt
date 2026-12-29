@@ -89,9 +89,10 @@ class MainActivity : ComponentActivity() {
             // With the sky turned off, they follow dark or light instead.
             val board = remember { Board.get(applicationContext) }
             val skyOff = board.sky() == SkySize.Off && screen == Screen.Home
-            LaunchedEffect(phase, dark, sunrise, skyOff) {
+            val scrolledTop = com.l1tjais.stratas.ui.home.TopBar.pale.takeIf { screen == Screen.Home && !sunrise }
+            LaunchedEffect(phase, dark, sunrise, skyOff, scrolledTop) {
                 val clear = android.graphics.Color.TRANSPARENT
-                val paleTop = if (skyOff) !dark else phase.isBright && !sunrise
+                val paleTop = scrolledTop ?: if (skyOff) !dark else phase.isBright && !sunrise
                 enableEdgeToEdge(
                     statusBarStyle = if (paleTop) SystemBarStyle.light(clear, clear) else SystemBarStyle.dark(clear),
                     navigationBarStyle = if (dark) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear),

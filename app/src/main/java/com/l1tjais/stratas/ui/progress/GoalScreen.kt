@@ -1,5 +1,6 @@
 package com.l1tjais.stratas.ui.progress
 
+import androidx.compose.ui.graphics.luminance
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -97,6 +98,8 @@ fun GoalScreen(goals: Goals, src: Sources, id: String, onBack: () -> Unit, onEdi
     var dialog by remember { mutableStateOf<String?>(null) }
     var editSteps by remember { mutableStateOf(false) }
     BackHandler(onBack = onBack)
+    // No sky on this screen: the clock and icons follow the page.
+    androidx.compose.runtime.SideEffect { com.l1tjais.stratas.ui.home.TopBar.pale = c.background.luminance() > 0.5f }
 
     Column(Modifier.fillMaxSize().background(c.background).windowInsetsPadding(WindowInsets.safeDrawing)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
