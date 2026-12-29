@@ -201,10 +201,16 @@ fun SkyPage(
         }
     }
         // Once the page scrolls, a strip in the sky's top color sits behind the clock and icons, so they stay readable.
+        // As the sky scrolls away, the strip turns from the sky's color into the page's own, so it blends in.
         val density = androidx.compose.ui.platform.LocalDensity.current
         val shown = if (skyDp == 0) 1f else (scroll.value / with(density) { 48.dp.toPx() }).coerceIn(0f, 1f)
+        val gone = if (skyDp == 0) 1f else (scroll.value / with(density) { (skyDp.dp + topInset).toPx() }).coerceIn(0f, 1f)
+        val solid = lerp(phase.top, c.background, gone)
+        // The clock and icons follow whatever is behind them: the sky until it scrolls away, then the page.
+        val pale = if (shown < 0.5f) null else solid.luminance() > 0.5f
+        androidx.compose.runtime.SideEffect { TopBar.pale = pale }
         if (shown > 0f) {
-            val strip = (if (skyDp == 0) c.background else phase.top).copy(alpha = shown)
+            val strip = solid.copy(alpha = shown)
             Column(Modifier.fillMaxWidth()) {
                 Box(Modifier.fillMaxWidth().height(topInset).background(strip))
                 // A soft fade under the strip, so cards slide away under it instead of being cut by a hard line.
@@ -212,6 +218,11 @@ fun SkyPage(
             }
         }
     }
+}
+
+/** What sits behind the clock and status icons on the main screen: null while it's the sky, else whether it's pale. */
+object TopBar {
+    var pale by mutableStateOf<Boolean?>(null)
 }
 
 /** Cards two by two. Half cards next to each other always get the same height. */

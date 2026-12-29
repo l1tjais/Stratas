@@ -1,5 +1,6 @@
 package com.l1tjais.stratas.ui.progress
 
+import androidx.compose.ui.graphics.luminance
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -81,6 +82,8 @@ fun GoalEditor(answers: Answers, start: Goal?, isNew: Boolean, stepIdeas: List<S
     var own by remember { mutableStateOf("") }
     var titleKey by remember { mutableStateOf(0) }
     BackHandler(onBack = onClose)
+    // No sky on this screen: the clock and icons follow the page.
+    androidx.compose.runtime.SideEffect { com.l1tjais.stratas.ui.home.TopBar.pale = c.background.luminance() > 0.5f }
 
     Column(Modifier.fillMaxSize().background(c.background).windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
         Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 6.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
