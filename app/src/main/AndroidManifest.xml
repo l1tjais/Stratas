@@ -15,6 +15,9 @@
     <uses-permission android:name="android.permission.health.READ_WEIGHT" />
     <uses-permission android:name="android.permission.health.READ_EXERCISE" />
 
+    <!-- Your phone's calendar: only read, only if you turn it on in Plans, never changed or shared. -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+
     <!-- So Stratas can show the names and icons of the apps you use. -->
     <queries>
         <intent>

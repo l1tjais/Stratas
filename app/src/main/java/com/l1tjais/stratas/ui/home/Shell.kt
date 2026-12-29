@@ -37,6 +37,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.EventNote
+import androidx.compose.material.icons.outlined.CalendarViewWeek
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.GridView
@@ -151,6 +152,16 @@ fun MainShell(updateState: UpdateState, actions: ShellActions, phase: SkyPhase =
     var healthSheet by remember { mutableStateOf<com.l1tjais.stratas.ui.health.HealthSheet?>(null) }
     var peopleOpen by rememberSaveable { mutableStateOf(false) }
     var peopleSheet by remember { mutableStateOf<com.l1tjais.stratas.ui.people.PeopleSheet?>(null) }
+    // Habits, Plans and Your week open over the current tab when they aren't one of your tabs.
+    var overlay by rememberSaveable { mutableStateOf<String?>(null) }
+    var habitSheet by remember { mutableStateOf<com.l1tjais.stratas.ui.habits.HabitSheet?>(null) }
+    var planSheet by remember { mutableStateOf<com.l1tjais.stratas.ui.plans.PlanSheet?>(null) }
+    // Habits picked in setup join the habit list (and leave it when unpicked there).
+    val habits = remember { com.l1tjais.stratas.data.Habits.get(context) }
+    val plans = remember { com.l1tjais.stratas.data.Plans.get(context) }
+    androidx.compose.runtime.LaunchedEffect(answers[Q.HABITS_BUILD]) { habits.syncFromSetup() }
+    // A plan that's a goal step stays ticked in step with the goal.
+    androidx.compose.runtime.LaunchedEffect(goals[com.l1tjais.stratas.data.Goals.ALL], refresh) { plans.syncGoals() }
     // Steps, sleep, weight and workouts from Samsung Health, each time Stratas comes back to the front.
     androidx.compose.runtime.LaunchedEffect(refresh) {
         if (answers.hasArea(Area.Health)) {
@@ -166,8 +177,9 @@ fun MainShell(updateState: UpdateState, actions: ShellActions, phase: SkyPhase =
         money.noticePlanChange(answers, days.today())
     }
     androidx.compose.runtime.LaunchedEffect(tab) { AppJournal.onScreen(tab.label) }
-    BackHandler(enabled = tab != Tab.Today || editing || dayOpen || moneyOpen || healthOpen || peopleOpen) {
+    BackHandler(enabled = tab != Tab.Today || editing || dayOpen || moneyOpen || healthOpen || peopleOpen || overlay != null) {
         when {
+            overlay != null -> overlay = null
             dayOpen -> dayOpen = false
             moneyOpen -> moneyOpen = false
             healthOpen -> healthOpen = false
@@ -192,7 +204,8 @@ fun MainShell(updateState: UpdateState, actions: ShellActions, phase: SkyPhase =
             else if (t == Tab.Money && Tab.Money !in tabs) moneyOpen = true
             else if (t == Tab.Health && Tab.Health !in tabs) healthOpen = true
             else if (t == Tab.People && Tab.People !in tabs) peopleOpen = true
-            else tabName = t.name
+            else if ((t == Tab.Habits || t == Tab.Plans || t == Tab.Week) && t !in tabs) overlay = t.name
+            else { tabName = t.name; overlay = null }
         },
         close = { (context as? Activity)?.moveTaskToBack(true) },
         minute = minute,
@@ -200,6 +213,8 @@ fun MainShell(updateState: UpdateState, actions: ShellActions, phase: SkyPhase =
         money = money,
         openHealth = { healthSheet = it },
         openPeople = { peopleSheet = it },
+        openHabits = { habitSheet = it },
+        openPlans = { planSheet = it },
     )
     // Pages run all the way down behind the bar (it has rounded corners and a raised plus),
     // and leave room at their end so the last card can scroll clear of it.
@@ -207,7 +222,8 @@ fun MainShell(updateState: UpdateState, actions: ShellActions, phase: SkyPhase =
     CompositionLocalProvider(LocalEnv provides env, LocalBarSpace provides barSpace) {
         Box(Modifier.fillMaxSize().background(Stratas.colors.background)) {
             Box(Modifier.fillMaxSize()) {
-                val shown = if (dayOpen && tab != Tab.Day) Tab.Day else if (moneyOpen && tab != Tab.Money) Tab.Money else if (healthOpen && tab != Tab.Health) Tab.Health else if (peopleOpen && tab != Tab.People) Tab.People else tab
+                val over = overlay?.let { n -> Tab.entries.firstOrNull { it.name == n } }?.takeIf { it != tab }
+                val shown = if (over != null) over else if (dayOpen && tab != Tab.Day) Tab.Day else if (moneyOpen && tab != Tab.Money) Tab.Money else if (healthOpen && tab != Tab.Health) Tab.Health else if (peopleOpen && tab != Tab.People) Tab.People else tab
                 AnimatedContent(shown, transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(180)) }, label = "tab") { t ->
                     when (t) {
                         Tab.Today -> TodayScreen(board, phase, editing) { editing = it }
@@ -218,18 +234,23 @@ fun MainShell(updateState: UpdateState, actions: ShellActions, phase: SkyPhase =
                         Tab.Money -> com.l1tjais.stratas.ui.money.MoneyPage(board, phase)
                         Tab.Health -> com.l1tjais.stratas.ui.health.HealthPage(board, phase)
                         Tab.People -> com.l1tjais.stratas.ui.people.PeoplePage(board, phase)
+                        Tab.Habits -> com.l1tjais.stratas.ui.habits.HabitsPage(board, phase)
+                        Tab.Plans -> com.l1tjais.stratas.ui.plans.PlansPage(board, phase)
+                        Tab.Week -> com.l1tjais.stratas.ui.plans.WeekPage(board, phase)
                         else -> AreaPage(t, board, phase)
                     }
                 }
             }
             Box(Modifier.align(Alignment.BottomCenter)) {
-                BottomBar(tabs, tab, onTab = { tabName = it.name; dayOpen = false; moneyOpen = false; healthOpen = false; peopleOpen = false; if (it != Tab.Today) editing = false }, onPlus = { adding = true })
+                BottomBar(tabs, tab, onTab = { tabName = it.name; overlay = null; dayOpen = false; moneyOpen = false; healthOpen = false; peopleOpen = false; if (it != Tab.Today) editing = false }, onPlus = { adding = true })
             }
         }
-        if (adding) QuickAdd({ adding = false }, { adding = false; healthSheet = it }, { adding = false; peopleSheet = it }) { adding = false; moneySheet = it }
+        if (adding) QuickAdd({ adding = false }, { adding = false; healthSheet = it }, { adding = false; peopleSheet = it }, { adding = false; planSheet = it }) { adding = false; moneySheet = it }
         moneySheet?.let { com.l1tjais.stratas.ui.money.MoneySheets(it) { s -> moneySheet = s } }
         healthSheet?.let { com.l1tjais.stratas.ui.health.HealthSheets(it, null) { s -> healthSheet = s } }
         peopleSheet?.let { com.l1tjais.stratas.ui.people.PeopleSheets(it) { s -> peopleSheet = s } }
+        habitSheet?.let { com.l1tjais.stratas.ui.habits.HabitSheets(it) { s -> habitSheet = s } }
+        planSheet?.let { com.l1tjais.stratas.ui.plans.PlanSheets(it) { s -> planSheet = s } }
     }
 }
 
@@ -247,6 +268,7 @@ val Tab.icon: ImageVector
         Tab.People -> Icons.Outlined.People
         Tab.Habits -> Icons.Outlined.Repeat
         Tab.Plans -> Icons.Outlined.EventNote
+        Tab.Week -> Icons.Outlined.CalendarViewWeek
         Tab.Mind -> Icons.Outlined.SelfImprovement
         Tab.You -> Icons.Outlined.Person
     }
@@ -363,7 +385,7 @@ private fun TabItem(tab: Tab, selected: Boolean, modifier: Modifier, onClick: ()
 /** Quick things to log without hunting for them. Only what fits the parts of life you picked. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun QuickAdd(onClose: () -> Unit, onHealth: (com.l1tjais.stratas.ui.health.HealthSheet) -> Unit, onPeople: (com.l1tjais.stratas.ui.people.PeopleSheet) -> Unit, onMoney: (com.l1tjais.stratas.ui.money.MoneySheet) -> Unit) {
+private fun QuickAdd(onClose: () -> Unit, onHealth: (com.l1tjais.stratas.ui.health.HealthSheet) -> Unit, onPeople: (com.l1tjais.stratas.ui.people.PeopleSheet) -> Unit, onPlan: (com.l1tjais.stratas.ui.plans.PlanSheet) -> Unit, onMoney: (com.l1tjais.stratas.ui.money.MoneySheet) -> Unit) {
     val env = LocalEnv.current
     val c = Stratas.colors
     val context = LocalContext.current
@@ -387,7 +409,10 @@ private fun QuickAdd(onClose: () -> Unit, onHealth: (com.l1tjais.stratas.ui.heal
                     QuickRow(Icons.Outlined.EventNote, Tint.Rose, "Plan time together", "With who, what and when") { onPeople(com.l1tjais.stratas.ui.people.PeopleSheet.Plan()) }
                 } else QuickRow(Icons.Outlined.People, Tint.Rose, "Someone who matters", "Their birthday, and how often to say hello") { onPeople(com.l1tjais.stratas.ui.people.PeopleSheet.Add) }
             }
-            if (a.hasArea(Area.Plans) && d.plans().size < 3) QuickRow(Icons.Outlined.EventNote, Tint.Lavender, "A plan for today", "${d.plans().size} of 3 so far, with a time if you like") { dialog = "plan" }
+            if (a.hasArea(Area.Plans)) {
+                val n = com.l1tjais.stratas.ui.plans.rememberPlans().on(d.today()).size
+                QuickRow(Icons.Outlined.EventNote, Tint.Lavender, "A plan", if (n == 0) "Today or any day, with a time if you like" else "$n today so far. Today or any day.") { onPlan(com.l1tjais.stratas.ui.plans.PlanSheet.Add(d.today())) }
+            }
             if (a.hasArea(Area.Health)) {
                 val hb = env.board
                 if (!hb.healthHidden(com.l1tjais.stratas.health.HealthPart.Water)) QuickRow(Icons.Outlined.WaterDrop, Tint.Sky, "A glass of water", "${d.int(Days.WATER) ?: 0} today") {
@@ -404,25 +429,21 @@ private fun QuickAdd(onClose: () -> Unit, onHealth: (com.l1tjais.stratas.ui.heal
                 Spacer(Modifier.height(12.dp))
                 CompositionLocalProvider(LocalTint provides Tint.Sage.color) { MoodRow(d.int(Days.MOOD), 34.dp) { d.put(Days.MOOD, it) } }
             }
-            val habits = a.list(Q.HABITS_BUILD)
-            if (a.hasArea(Area.Habits) && habits.isNotEmpty()) StratasCard {
+            val todays = com.l1tjais.stratas.ui.habits.rememberHabits().forDay()
+            if (a.hasArea(Area.Habits) && todays.isNotEmpty()) StratasCard {
                 SectionLabel("Done today", Icons.Outlined.Repeat, Tint.Coral.color)
-                Spacer(Modifier.height(12.dp))
-                com.l1tjais.stratas.ui.setup.Pills(habits, { it in d.doneHabits() }) { d.toggleHabit(it) }
+                Spacer(Modifier.height(6.dp))
+                todays.forEach { h -> androidx.compose.runtime.key(h.id) { com.l1tjais.stratas.ui.habits.HabitTick(h, compact = true) } }
             }
         }
     }
     when (dialog) {
-        "one" -> TextDialog("Your one thing today", "Like: go for a run", d.text(Days.ONE), (com.l1tjais.stratas.ui.progress.rememberNextStepTexts() + a.list(Q.HABITS_BUILD) + a.list(Q.INSTEAD)).distinct()) { t ->
+        "one" -> TextDialog("Your one thing today", "Like: go for a run", d.text(Days.ONE), oneThingIdeas(d)) { t ->
             if (t != null) {
                 d.put(Days.ONE, t); d.put(Days.ONE_DONE, null)
                 com.l1tjais.stratas.ui.progress.linkOneThing(com.l1tjais.stratas.data.Goals.get(context), d, t)
                 onClose()
             }
-            dialog = null
-        }
-        "plan" -> PlanDialog { t, time ->
-            if (t != null) { d.setPlans(sortPlans(d.plans() + buildMap { put("text", t); time?.let { put("time", it) } }).take(3)); onClose() }
             dialog = null
         }
         "weight" -> WeightDialog(d.lastWeight()?.second ?: a.float(Q.WEIGHT) ?: 70f, a.metric(), { dialog = null }) { d.put(Days.WEIGHT, it); dialog = null; onClose() }
@@ -455,7 +476,7 @@ private fun QuickRow(icon: ImageVector, tint: Tint, title: String, line: String,
 private fun LifePage(board: Board, phase: SkyPhase) {
     val a = LocalEnv.current.answers
     SkyPage(board, phase, null, "Your life") {
-        Group(null, listOf(CardKind.Day, CardKind.ScreenTime, CardKind.Learning))
+        Group(null, listOf(CardKind.Day, CardKind.Week, CardKind.ScreenTime, CardKind.Learning))
         Area.entries.filter { a.hasArea(it) }.forEach { area -> Group(area.title, CardKind.entries.filter { it.area == area }) }
         Group("Where you're heading", listOf(CardKind.Goals, CardKind.Goal))
     }
@@ -496,7 +517,7 @@ internal fun WeekCard() {
     val d = env.days
     val today = d.today()
     val week = (6 downTo 0).map { today.minusDays(it.toLong()) }
-    val habits = a.list(Q.HABITS_BUILD)
+    val habits = com.l1tjais.stratas.ui.habits.rememberHabits().all().map { it.name }
     StratasCard {
         SectionLabel("Your week", Icons.Outlined.Insights)
         Spacer(Modifier.height(14.dp))

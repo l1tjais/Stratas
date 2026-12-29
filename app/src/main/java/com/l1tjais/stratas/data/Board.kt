@@ -86,17 +86,6 @@ class Days private constructor(context: Context) : KeyStore(context, "days") {
         setList(key(HABITS, day), if (habit in now) now - habit else now + habit)
     }
 
-    /** Days in a row the habit was done, counting today only once it's done. */
-    fun streak(habit: String): Int {
-        var day = today()
-        if (habit !in doneHabits(day)) day = day.minusDays(1)
-        var n = 0
-        while (habit in doneHabits(day) && n < 3650) { n++; day = day.minusDays(1) }
-        return n
-    }
-
-    fun plans(day: LocalDate = today()) = records(key(PLANS, day))
-    fun setPlans(items: List<Map<String, String>>, day: LocalDate = today()) = setRecords(key(PLANS, day), items)
 
     /** The newest weight you logged, and its day. */
     fun lastWeight(): Pair<LocalDate, Float>? = weights().lastOrNull()
@@ -114,6 +103,7 @@ class Days private constructor(context: Context) : KeyStore(context, "days") {
         const val MOOD = "mood"
         const val WEIGHT = "weight"
         const val HABITS = "habits"
+        /** Plans were kept here day by day before they had their own list; read once to bring them over. */
         const val PLANS = "plans"
         const val ONE = "one"
         const val ONE_DONE = "one_done"

@@ -3,6 +3,7 @@ package com.l1tjais.stratas.ui.home
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.EventNote
+import androidx.compose.material.icons.outlined.CalendarViewWeek
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.MonitorWeight
@@ -60,14 +61,15 @@ enum class CardKind(val title: String, val icon: ImageVector, val area: Area?, v
     Goal("Your 3 months", Icons.Outlined.Flag, null, Tint.Lavender, "Where you're heading, and why"),
     Goals("Goals", Icons.Outlined.TrendingUp, null, Tint.Lavender, "How far along, and the next step"),
     Learning("What I'm learning", Icons.Outlined.Insights, null, Tint.Sky, "Your busiest hour and biggest pull"),
-    Habits("Habits", Icons.Outlined.Repeat, Area.Habits, Tint.Coral, "Tick off today's habits"),
+    Habits("Habits", Icons.Outlined.Repeat, Area.Habits, Tint.Coral, "Today's habits, one tap each"),
     Water("Water", Icons.Outlined.WaterDrop, Area.Health, Tint.Sky, "Glasses today"),
     Weight("Weight", Icons.Outlined.MonitorWeight, Area.Health, Tint.Rose, "Your trend and your goal"),
     Steps("Steps", Icons.Outlined.DirectionsWalk, Area.Health, Tint.Sky, "Today's steps against your goal"),
     Sleep("Sleep", Icons.Outlined.Bedtime, Area.Health, Tint.Lavender, "Last night, and your week"),
     Money("Money", Icons.Outlined.AccountBalanceWallet, Area.Money, Tint.Gold, "Payday and your daily budget"),
     People("People", Icons.Outlined.People, Area.People, Tint.Rose, "Next birthday, people who matter"),
-    Plans("Today's plans", Icons.Outlined.EventNote, Area.Plans, Tint.Lavender, "Up to three things for today"),
+    Plans("Plans", Icons.Outlined.EventNote, Area.Plans, Tint.Lavender, "Today's plans, and what's waiting"),
+    Week("This week", Icons.Outlined.CalendarViewWeek, null, Tint.Lavender, "How full each day is, at a glance"),
     Mood("Mood", Icons.Outlined.SelfImprovement, Area.Mind, Tint.Sage, "How you feel today");
 
     fun available(a: Answers) = area == null || a.hasArea(area)
@@ -139,7 +141,7 @@ fun Board.sky(): SkySize = SkySize.entries.firstOrNull { it.name == this[Board.S
 enum class Tab(val label: String, val area: Area?) {
     Today("Today", null), Day("Your day", null), Life("Life", null), Progress("Progress", null),
     Money("Money", Area.Money), Health("Health", Area.Health), People("People", Area.People),
-    Habits("Habits", Area.Habits), Plans("Plans", Area.Plans), Mind("Mind", Area.Mind),
+    Habits("Habits", Area.Habits), Plans("Plans", Area.Plans), Week("Week", null), Mind("Mind", Area.Mind),
     You("You", null);
 
     /** Today and You can be moved but never removed. */
@@ -171,6 +173,3 @@ fun Board.offerDayTab(a: Answers) {
     if (Tab.Day !in now) saveTabs(now.toMutableList().apply { add(indexOf(Tab.Today) + 1, Tab.Day) })
 }
 
-/** A habit's usual time ("07:30"), or null for any time of day. */
-fun Board.habitTime(habit: String): String? = this["habit_time/$habit"]
-fun Board.setHabitTime(habit: String, time: String?) { this["habit_time/$habit"] = time }

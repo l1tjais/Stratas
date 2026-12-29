@@ -103,6 +103,10 @@ class Env(
     val openHealth: (com.l1tjais.stratas.ui.health.HealthSheet) -> Unit = {},
     /** Opens a people sheet, like "we were in touch", from anywhere. */
     val openPeople: (com.l1tjais.stratas.ui.people.PeopleSheet) -> Unit = {},
+    /** Opens a habit sheet, like a new habit, from anywhere. */
+    val openHabits: (com.l1tjais.stratas.ui.habits.HabitSheet) -> Unit = {},
+    /** Opens a plan sheet, like a new plan, from anywhere. */
+    val openPlans: (com.l1tjais.stratas.ui.plans.PlanSheet) -> Unit = {},
 )
 
 val LocalEnv = compositionLocalOf<Env> { error("No Env") }
@@ -138,14 +142,15 @@ fun ColumnScope.CardBody(kind: CardKind, wide: Boolean) {
         CardKind.Goal -> GoalBody(wide)
         CardKind.Goals -> GoalsBody(wide)
         CardKind.Learning -> LearningBody(wide)
-        CardKind.Habits -> HabitsBody(wide)
+        CardKind.Habits -> com.l1tjais.stratas.ui.habits.HabitsCardBody(wide)
         CardKind.Water -> WaterBody(wide)
         CardKind.Weight -> WeightBody(wide)
         CardKind.Steps -> StepsBody(wide)
         CardKind.Sleep -> SleepBody(wide)
         CardKind.Money -> MoneyBody(wide)
         CardKind.People -> PeopleBody(wide)
-        CardKind.Plans -> PlansBody(wide)
+        CardKind.Plans -> com.l1tjais.stratas.ui.plans.PlansCardBody(wide)
+        CardKind.Week -> com.l1tjais.stratas.ui.plans.WeekCardBody()
         CardKind.Mood -> MoodBody(wide)
     }
 }
@@ -156,6 +161,9 @@ fun CardKind.tapTarget(): Tab? = when (this) {
     CardKind.Money -> Tab.Money
     CardKind.Weight, CardKind.Steps, CardKind.Sleep, CardKind.Water -> Tab.Health
     CardKind.People -> Tab.People
+    CardKind.Habits -> Tab.Habits
+    CardKind.Plans -> Tab.Plans
+    CardKind.Week -> Tab.Week
     else -> null
 }
 
@@ -306,37 +314,6 @@ private fun ColumnScope.LearningBody(wide: Boolean) {
             MiniPill("See more", { env.openTab(Tab.Progress) }, filled = false)
         }
     }
-}
-
-@Composable
-private fun ColumnScope.HabitsBody(wide: Boolean) {
-    val env = LocalEnv.current
-    val c = Stratas.colors
-    val tint = LocalTint.current
-    val habits = env.answers.list(Q.HABITS_BUILD)
-    if (habits.isEmpty()) return Empty("Pick a few habits to build and tick them off here each day.", "Pick habits", env.onEditAnswers)
-    val done = env.days.doneHabits()
-    val n = habits.count { it in done }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Ring(n.toFloat() / habits.size, tint, 44.dp, 5.dp) { Text("$n/${habits.size}", style = MaterialTheme.typography.labelSmall, color = c.text) }
-        Spacer(Modifier.width(12.dp))
-        Small(if (n == habits.size) "All done today" else "${habits.size - n} to go today", 2)
-    }
-    Spacer(Modifier.height(6.dp))
-    val shown = if (wide) habits else habits.take(3)
-    shown.forEach { h ->
-        val on = h in done
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { env.days.toggleHabit(h) }.padding(vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(if (on) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked, null, tint = if (on) tint else c.subtext, modifier = Modifier.size(22.dp))
-            Spacer(Modifier.width(10.dp))
-            Text(h, style = MaterialTheme.typography.bodyLarge, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            if (wide) env.days.streak(h).takeIf { it > 1 }?.let { Text("$it days", style = MaterialTheme.typography.bodySmall, color = tint) }
-        }
-    }
-    if (!wide && habits.size > 3) Small("+${habits.size - 3} more", 1)
 }
 
 @Composable
@@ -599,41 +576,6 @@ private fun ColumnScope.PeopleBody(wide: Boolean) {
         android.widget.Toast.makeText(context, "Nice. Saved for ${reach.person.name}.", android.widget.Toast.LENGTH_SHORT).show()
     })
     else MiniPill("See your people", { env.openTab(Tab.People) }, filled = false)
-}
-
-@Composable
-private fun ColumnScope.PlansBody(wide: Boolean) {
-    val env = LocalEnv.current
-    val c = Stratas.colors
-    val tint = LocalTint.current
-    val plans = env.days.plans()
-    var adding by remember { mutableStateOf(false) }
-    if (plans.isEmpty()) {
-        Small("Nothing planned yet. Up to three things, so the day stays light.")
-    } else {
-        plans.forEachIndexed { i, p ->
-            val done = p["done"] == "yes"
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                    .clickable { env.days.setPlans(plans.mapIndexed { j, q -> if (j == i) q + ("done" to if (done) "no" else "yes") else q }) }
-                    .padding(vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(if (done) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked, null, tint = if (done) tint else c.subtext, modifier = Modifier.size(22.dp))
-                Spacer(Modifier.width(10.dp))
-                Text(listOfNotNull(p["time"], p["text"]).joinToString("  "), style = MaterialTheme.typography.bodyLarge, color = if (done) c.subtext else c.text, maxLines = if (wide) 2 else 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-    }
-    if (plans.size < 3) {
-        Spacer(Modifier.height(12.dp))
-        Spacer(Modifier.weight(1f))
-        MiniPill("+ Add", { adding = true }, filled = plans.isEmpty())
-    }
-    if (adding) PlanDialog { t, time ->
-        adding = false
-        if (t != null) env.days.setPlans(sortPlans(plans + buildMap { put("text", t); time?.let { put("time", it) } }))
-    }
 }
 
 val Moods = listOf(

@@ -464,7 +464,7 @@ private fun HeroCard(hero: Hero, phase: SkyPhase, showDayLine: Boolean) {
     moment?.let { m -> MomentSheet(m) { moment = null } }
     if (picking) {
         val a = env.answers
-        val ideas = (goals.nextSteps().map { it.second.text } + d.plans().mapNotNull { it["text"] } + a.list(Q.HABITS_BUILD) + a.list(Q.INSTEAD)).distinct()
+        val ideas = oneThingIdeas(d)
         TextDialog("Your one thing today", "Like: go for a run, finish the report", d.text(Days.ONE), ideas) { t ->
             picking = false
             if (t != null) { d.put(Days.ONE, t); d.put(Days.ONE_DONE, null); com.l1tjais.stratas.ui.progress.linkOneThing(goals, d, t) }

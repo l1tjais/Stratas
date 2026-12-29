@@ -17,10 +17,12 @@ import java.time.LocalDate
  * nothing is guessed, and a quiet day takes nothing away.
  */
 fun doneThings(a: Answers, d: Days, ins: Insights?, day: LocalDate): List<String> = buildList {
-    if (d.text(Days.ONE_DONE, day) == "yes") add("your one thing")
-    val habits = a.list(Q.HABITS_BUILD)
-    d.doneHabits(day).count { it in habits }.takeIf { it > 0 }?.let { add(if (it == 1) "a habit" else "$it habits") }
-    d.plans(day).count { it["done"] == "yes" }.takeIf { it > 0 }?.let { add(if (it == 1) "a plan" else "$it plans") }
+    val one = d.text(Days.ONE, day)?.takeIf { d.text(Days.ONE_DONE, day) == "yes" }
+    if (one != null) add("your one thing")
+    habitFlowers(d, day).takeIf { it > 0 }?.let { add(if (it == 1) "a habit" else "$it habits") }
+    // Plans done that day; one that's also your one thing counts once.
+    (com.l1tjais.stratas.data.Plans.current?.on(day) ?: emptyList()).count { it.done && !it.text.equals(one, ignoreCase = true) }
+        .takeIf { it > 0 }?.let { add(if (it == 1) "a plan" else "$it plans") }
     val water = d.int(Days.WATER, day) ?: 0
     if (water > 0 && water >= (a.int(Q.WATER_GOAL) ?: 8)) add("your water")
     if (d.int(Days.MOOD, day) != null) add("a mood check-in")
@@ -41,6 +43,17 @@ fun doneThings(a: Answers, d: Days, ins: Insights?, day: LocalDate): List<String
     val goal = a.float(Q.SCREEN_GOAL)?.let { (it * 3_600_000).toLong() }
     val ms = ins?.perDay?.firstOrNull { it.date == day }?.screenMs
     if (day.isBefore(LocalDate.now()) && goal != null && ms != null && ms in 1..goal) add("phone time under your goal")
+}
+
+/**
+ * Habits that went well on [day], each its own flower. Habits ticked off by your steps or a
+ * workout aren't counted again: the steps or workout already grew one.
+ */
+fun habitFlowers(d: Days, day: LocalDate): Int {
+    val names = com.l1tjais.stratas.data.Habits.current?.all()?.map { it.name }?.toSet() ?: emptySet()
+    val auto = d.list(d.key("habits_auto", day)).toSet()
+    val one = d.text(Days.ONE, day)?.takeIf { d.text(Days.ONE_DONE, day) == "yes" }
+    return d.doneHabits(day).count { it in names && it !in auto && !it.equals(one, ignoreCase = true) }
 }
 
 /** A good day is one with at least two real things done. */
@@ -70,9 +83,8 @@ fun skyLife(a: Answers, d: Days, ins: Insights?): SkyLife {
 /** One flower per thing done today, where every habit ticked off is its own flower. */
 fun flowerCount(a: Answers, d: Days, ins: Insights?): Int {
     val today = d.today()
-    val habits = d.doneHabits(today).count { it in a.list(Q.HABITS_BUILD) }
     val others = doneThings(a, d, ins, today).count { !it.endsWith("habit") && !it.endsWith("habits") }
-    return habits + others
+    return habitFlowers(d, today) + others
 }
 
 /** In plain words, what the sky is showing and why. */

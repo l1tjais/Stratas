@@ -4,6 +4,8 @@ import android.content.Context
 import com.l1tjais.stratas.data.Answers
 import com.l1tjais.stratas.data.Days
 import com.l1tjais.stratas.data.Q
+import com.l1tjais.stratas.data.habitLog
+import com.l1tjais.stratas.habits.status
 import com.l1tjais.stratas.ui.home.isLate
 import com.l1tjais.stratas.people.dayToday
 import com.l1tjais.stratas.people.headline
@@ -84,10 +86,14 @@ data class WidgetNow(
                 val n = d.int(Days.WATER) ?: 0
                 add(Chip(ChipKind.Water, "+  $n/$goal", "Add a glass of water. $n of $goal glasses today.", Action.Water))
             }
-            val habits = a.list(Q.HABITS_BUILD)
+            // The next habit still to do today, by its time if it has one. Days off aren't offered.
+            val today = d.today()
+            val log = d.habitLog()
+            val habits = (com.l1tjais.stratas.data.Habits.current?.forDay(today) ?: emptyList())
+                .filter { it.status(today, today, log) != com.l1tjais.stratas.habits.Status.Off }
             if (a.hasArea(Area.Habits) && habits.isNotEmpty()) {
                 val done = d.doneHabits()
-                val next = habits.firstOrNull { it !in done }
+                val next = habits.filter { it.name !in done }.sortedBy { it.time ?: "99" }.firstOrNull()?.name
                 if (next != null) add(Chip(ChipKind.Habit, next, "Tick off $next for today", Action.Habit, next))
                 else add(Chip(ChipKind.HabitsDone, "Habits done", "All your habits are done today", null))
             }

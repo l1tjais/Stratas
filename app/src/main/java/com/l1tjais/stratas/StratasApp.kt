@@ -16,5 +16,9 @@ class StratasApp : Application() {
         NowWidgets.watch(this)
         // The people who matter, ready for Today, the widgets and the sky.
         com.l1tjais.stratas.data.Circle.get(this)
+        // Habits and plans, brought over from before they had their own pages the first time.
+        com.l1tjais.stratas.data.Habits.get(this)
+        com.l1tjais.stratas.data.Plans.get(this)
+        com.l1tjais.stratas.plans.PhoneCalendar.app = this
     }
 }

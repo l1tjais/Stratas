@@ -60,6 +60,11 @@ import androidx.compose.ui.unit.dp
 import com.l1tjais.stratas.data.Board
 import com.l1tjais.stratas.data.Days
 import com.l1tjais.stratas.data.Q
+import com.l1tjais.stratas.data.habitLog
+import com.l1tjais.stratas.data.setAmount
+import com.l1tjais.stratas.data.setHabitDone
+import com.l1tjais.stratas.habits.status
+import com.l1tjais.stratas.ui.plans.calendarOn
 import com.l1tjais.stratas.ui.AccentButton
 import com.l1tjais.stratas.ui.SectionLabel
 import com.l1tjais.stratas.ui.SkyPhase
@@ -132,16 +137,30 @@ fun buildDay(env: Env, board: Board): DayPlan {
             val done = d.text(Days.ONE_DONE) == "yes"
             add(DayEntry("one", null, one, Icons.Outlined.Flag, Tint.Lavender, done, toggle = { d.put(Days.ONE_DONE, if (done) null else "yes") }))
         }
-        val plans = d.plans()
-        plans.forEachIndexed { i, p ->
-            val done = p["done"] == "yes"
-            add(DayEntry("plan$i", mins(p["time"])?.let(::onLine), p["text"] ?: "", Icons.Outlined.EventNote, Tint.Lavender, done, toggle = {
-                d.setPlans(plans.mapIndexed { j, q -> if (j == i) q + ("done" to if (done) "no" else "yes") else q })
-            }))
+        com.l1tjais.stratas.data.Plans.current?.let { plans ->
+            plans.on(today).forEach { o ->
+                add(DayEntry("plan:${o.key}", mins(o.time)?.let(::onLine), o.text, Icons.Outlined.EventNote, Tint.Lavender, o.done, toggle = { plans.setDone(o, !o.done) }))
+            }
         }
-        val doneHabits = d.doneHabits()
-        a.list(Q.HABITS_BUILD).forEach { h ->
-            add(DayEntry("habit:$h", mins(board.habitTime(h))?.let(::onLine), h, Icons.Outlined.Repeat, Tint.Coral, h in doneHabits, toggle = { d.toggleHabit(h) }, habit = h))
+        // Habits on today's list, at their time or any time. Days off aren't on the list to tick.
+        com.l1tjais.stratas.data.Habits.current?.let { habits ->
+            val log = d.habitLog()
+            habits.forDay(today).forEach { h ->
+                val st = h.status(today, today, log)
+                if (st == com.l1tjais.stratas.habits.Status.Off) return@forEach
+                val done = st == com.l1tjais.stratas.habits.Status.Done || st == com.l1tjais.stratas.habits.Status.Extra
+                add(DayEntry("habit:${h.id}", mins(h.time)?.let(::onLine), h.name, Icons.Outlined.Repeat, Tint.Coral, done, toggle = {
+                    if (h.target != null) d.setAmount(h, if (done) null else h.target) else d.setHabitDone(h.name, !done)
+                }, habit = h.id))
+            }
+        }
+        // Your phone's calendar, if you chose to see it here. Only read, never ticked.
+        if (board.calendarOn) com.l1tjais.stratas.plans.PhoneCalendar.app?.let { ctx ->
+            com.l1tjais.stratas.plans.PhoneCalendar.events(ctx, today, today).forEachIndexed { i, e ->
+                val start = e.time?.let { it.hour * 60 + it.minute }?.let(::onLine)
+                val end = e.end?.let { it.hour * 60 + it.minute }?.let(::onLine)?.let { if (start != null && it <= start) it + 1440 else it }
+                add(DayEntry("cal$i", start, e.title + (e.end?.let { " to " + it.toString().take(5) } ?: ""), Icons.Outlined.EventNote, Tint.Sky, start != null && end != null && now > end))
+            }
         }
         // Workouts, at the time they happened, each counted once.
         if (a.hasArea(com.l1tjais.stratas.ui.setup.Area.Health)) d.moves(today).forEachIndexed { i, m ->
@@ -276,7 +295,6 @@ fun DayPage(board: Board, phase: SkyPhase) {
     val c = Stratas.colors
     val day = buildDay(env, board)
     var timing by remember { mutableStateOf<String?>(null) }
-    var adding by remember { mutableStateOf(false) }
     val date = env.days.today().format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.getDefault())).uppercase(Locale.getDefault())
 
     SkyPage(board, phase, date, "Your day") {
@@ -326,18 +344,20 @@ fun DayPage(board: Board, phase: SkyPhase) {
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (env.days.plans().size < 3) AccentButton("Add a plan", { adding = true })
-            if (env.answers.list(Q.HABITS_BUILD).isEmpty()) SoftButton("Pick habits", env.onEditAnswers)
+            AccentButton("Add a plan", { env.openPlans(com.l1tjais.stratas.ui.plans.PlanSheet.Add(env.days.today())) })
+            if (com.l1tjais.stratas.data.Habits.current?.active().isNullOrEmpty()) SoftButton("Add a habit", { env.openHabits(com.l1tjais.stratas.ui.habits.HabitSheet.Add()) })
+            else SoftButton("Your week", { env.openTab(Tab.Week) })
         }
         Text(
             "Tap the clock next to a habit to give it a time. Habits without one stay under \"Any time today\".",
             style = MaterialTheme.typography.bodySmall, color = c.subtext, modifier = Modifier.padding(horizontal = 6.dp),
         )
     }
-    timing?.let { h -> HabitTimeDialog(h, board.habitTime(h)) { t, save -> if (save) board.setHabitTime(h, t); timing = null } }
-    if (adding) PlanDialog { t, time ->
-        adding = false
-        if (t != null) env.days.setPlans(sortPlans(env.days.plans() + buildMap { put("text", t); time?.let { put("time", it) } }))
+    timing?.let { id ->
+        val habits = com.l1tjais.stratas.data.Habits.get(androidx.compose.ui.platform.LocalContext.current)
+        val h = habits.find(id)
+        if (h == null) timing = null
+        else HabitTimeDialog(h.name, h.time) { t, save -> if (save) habits.update(h.copy(time = t)); timing = null }
     }
 }
 

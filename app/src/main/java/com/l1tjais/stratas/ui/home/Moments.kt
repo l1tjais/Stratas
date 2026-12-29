@@ -7,6 +7,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -151,7 +153,7 @@ private fun morningSteps(a: Answers, d: Days): List<Step> = buildList {
     add(Step("Your one thing today", "The thing that makes today count. Stratas keeps it on top until it's done.") {
         val yesterday = d.today().minusDays(1)
         val unfinished = d.text(Days.ONE, yesterday)?.takeIf { d.text(Days.ONE_DONE, yesterday) != "yes" }
-        val ideas = (listOfNotNull(unfinished) + com.l1tjais.stratas.ui.progress.rememberNextStepTexts() + d.plans().mapNotNull { it["text"] } + a.list(Q.HABITS_BUILD) + a.list(Q.INSTEAD)).distinct().take(6)
+        val ideas = (listOfNotNull(unfinished) + oneThingIdeas(d)).distinct().take(6)
         var key by remember { mutableIntStateOf(0) }
         androidx.compose.runtime.key(key) { TextAnswer(d.text(Days.ONE), { d.put(Days.ONE, it.trim().ifEmpty { null }); d.put(Days.ONE_DONE, null) }, "Like: go for a run, finish the report") }
         if (ideas.isNotEmpty()) {
@@ -160,7 +162,7 @@ private fun morningSteps(a: Answers, d: Days): List<Step> = buildList {
             Pills(ideas, { it == d.text(Days.ONE) }) { d.put(Days.ONE, it); d.put(Days.ONE_DONE, null); key++ }
         }
     })
-    if (a.hasArea(Area.Plans)) add(Step("Anything else today?", "Up to three things, so the day stays light. A time is optional.") { PlansEditor(d) })
+    if (a.hasArea(Area.Plans)) add(Step("Anything else today?", "A few things is plenty, so the day stays light. A time is optional.") { PlansEditor(d) })
 }
 
 private fun eveningSteps(a: Answers, d: Days): List<Step> = buildList {
@@ -175,41 +177,67 @@ private fun eveningSteps(a: Answers, d: Days): List<Step> = buildList {
     add(Step("How was today?", null) {
         ValueSlider(d.int(Days.RATING)?.toFloat(), 6f, 1f..10f, 1f, { "${it.toInt()} · ${DayWords[it.toInt() - 1]}" }, { d.put(Days.RATING, it.toInt()) }, ends = "Awful" to "The best")
     })
-    val habits = a.list(Q.HABITS_BUILD)
-    if (a.hasArea(Area.Habits) && habits.isNotEmpty()) add(Step("Which habits did you do?", "Tap the ones you did today.") {
-        Pills(habits, { it in d.doneHabits() }) { d.toggleHabit(it) }
+    val habits = com.l1tjais.stratas.data.Habits.current?.forDay(d.today()) ?: emptyList()
+    if (a.hasArea(Area.Habits) && habits.isNotEmpty()) add(Step("Which habits did you do?", "Tap the ones you did today. A missed one won't break your streak.") {
+        Column { habits.forEach { h -> androidx.compose.runtime.key(h.id) { com.l1tjais.stratas.ui.habits.HabitTick(h, compact = true) } } }
     })
     add(Step("One good thing about today", "Small counts. It's just for you.") {
         TextAnswer(d.text(Days.GOOD), { d.put(Days.GOOD, it.trim().ifEmpty { null }) }, "Like: a long walk, a good talk with Sam", singleLine = false)
     })
 }
 
-/** Today's plans: up to three, each with an optional time. */
+/**
+ * Today's plans, each with an optional time, plus anything from before that's still waiting.
+ * Adding one here puts it on today.
+ */
 @Composable
 fun PlansEditor(d: Days) {
     val c = Stratas.colors
-    val plans = d.plans()
+    val plans = com.l1tjais.stratas.ui.plans.rememberPlans()
+    val today = d.today()
+    val list = plans.on(today)
+    val waiting = plans.fromBefore(today)
     var adding by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        plans.forEachIndexed { i, p ->
+        list.forEach { o ->
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.chip).padding(start = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(listOfNotNull(p["time"], p["text"]).joinToString("  "), style = MaterialTheme.typography.bodyLarge, color = c.text, modifier = Modifier.weight(1f).padding(vertical = 12.dp))
-                IconButton({ d.setPlans(plans.filterIndexed { j, _ -> j != i }) }) { Icon(Icons.Outlined.Close, "Remove", tint = c.subtext) }
+                Text(listOfNotNull(o.time, o.text).joinToString("  "), style = MaterialTheme.typography.bodyLarge, color = c.text, modifier = Modifier.weight(1f).padding(vertical = 12.dp))
+                // A repeat leaves out just today; a one-off moves to tomorrow, nothing is lost.
+                IconButton({ if (o.plan.repeats) plans.skip(o) else plans.move(o, today.plusDays(1)) }) { Icon(Icons.Outlined.Close, "Not today", tint = c.subtext) }
             }
         }
-        if (plans.size < 3) SoftButton(if (plans.isEmpty()) "Add a plan" else "Add another", { adding = true })
+        waiting.take(3).forEach { p ->
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).border(1.dp, c.chip, RoundedCornerShape(16.dp)).clickable { plans.bringBack(p, today) }.padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(p.text, style = MaterialTheme.typography.bodyLarge, color = c.text)
+                    Text("From before. Tap to do it today.", style = MaterialTheme.typography.bodySmall, color = c.subtext)
+                }
+                Icon(Icons.Outlined.Add, "Today", tint = c.accent)
+            }
+        }
+        SoftButton(if (list.isEmpty()) "Add a plan" else "Add another", { adding = true })
     }
     if (adding) PlanDialog { text, time ->
         adding = false
-        if (text != null) d.setPlans(sortPlans(plans + buildMap { put("text", text); time?.let { put("time", it) } }))
+        if (text != null) plans.add(com.l1tjais.stratas.plans.Plan(com.l1tjais.stratas.data.Plans.newId(), text, today, time))
     }
 }
 
-/** Plans with a time come first, earliest first. */
-fun sortPlans(p: List<Map<String, String>>) = p.sortedWith(compareBy({ it["time"] == null }, { it["time"] ?: "" }))
+/** Ideas for today's one thing: goal steps, today's plans and habits still to do, and what you'd rather do than scroll. */
+@Composable
+fun oneThingIdeas(d: Days): List<String> {
+    val a = com.l1tjais.stratas.data.Answers.get(androidx.compose.ui.platform.LocalContext.current)
+    val today = d.today()
+    val plans = com.l1tjais.stratas.data.Plans.current?.on(today)?.filter { !it.done }?.map { it.text } ?: emptyList()
+    val habits = com.l1tjais.stratas.data.Habits.current?.forDay(today)?.filter { it.name !in d.doneHabits(today) }?.map { it.name } ?: emptyList()
+    return (com.l1tjais.stratas.ui.progress.rememberNextStepTexts() + plans + habits + a.list(Q.INSTEAD)).distinct()
+}
 
 /** A new plan for today, with an optional time. */
 @Composable
