@@ -57,6 +57,18 @@ import androidx.compose.ui.unit.dp
 import com.l1tjais.stratas.BuildConfig
 import com.l1tjais.stratas.update.UpdateState
 import java.time.LocalTime
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.outlined.Insights
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import com.l1tjais.stratas.learn.Insights
+import com.l1tjais.stratas.learn.UsageInsights
+import com.l1tjais.stratas.ui.setup.Fact
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun HomeScreen(
@@ -65,6 +77,9 @@ fun HomeScreen(
     onUpdate: () -> Unit,
     onAllowInstalls: () -> Unit,
     onShowWhatsNew: () -> Unit,
+    onOpenInsights: () -> Unit,
+    onEditAnswers: () -> Unit,
+    name: String?,
     phase: SkyPhase = rememberSkyPhase(),
 ) {
     val c = Stratas.colors
@@ -96,32 +111,34 @@ fun HomeScreen(
                     color = onSkySoft,
                 )
                 Spacer(Modifier.height(4.dp))
-                Text(greeting(), style = MaterialTheme.typography.headlineMedium, color = onSky)
+                Text(greeting() + (name?.let { ", $it" } ?: ""), style = MaterialTheme.typography.headlineMedium, color = onSky)
                 Spacer(Modifier.height(150.dp))
 
                 AnimatedVisibility(
                     visible = visible,
                     enter = fadeIn(tween(700)) + slideInVertically(tween(700)) { it / 6 },
                 ) {
-                    StratasCard {
-                        SectionLabel("Welcome", Icons.Outlined.WbTwilight)
-                        Spacer(Modifier.height(10.dp))
-                        Text("Your life, in one place.", style = MaterialTheme.typography.headlineSmall, color = c.text)
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            "Stratas is being built step by step: first open, then your day, then money, health, " +
-                                "plans, people and progress. Less time on screens, more time living.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = c.subtext,
-                        )
-                        Spacer(Modifier.height(16.dp))
-                        AccentButton("What's new", onShowWhatsNew)
-                    }
+                    LearningCard(onOpenInsights)
                 }
             }
         }
 
         Column(Modifier.padding(horizontal = 18.dp)) {
+            Spacer(Modifier.height(16.dp))
+            StratasCard {
+                SectionLabel("About you", Icons.Outlined.Person)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Your answers shape what Stratas shows you. Change them whenever life changes.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = c.subtext,
+                )
+                Spacer(Modifier.height(14.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SoftButton("Change answers", onEditAnswers)
+                    TextButton(onClick = onShowWhatsNew) { Text("What's new", color = c.accent, style = MaterialTheme.typography.labelLarge) }
+                }
+            }
             Spacer(Modifier.height(16.dp))
             UpdateCard(updateState, onCheckForUpdates, onUpdate, onAllowInstalls)
             Spacer(Modifier.height(14.dp))
@@ -132,6 +149,51 @@ fun HomeScreen(
                 modifier = Modifier.padding(start = 6.dp),
             )
             Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+/** A few things Stratas has noticed, or a way to let it start noticing. */
+@Composable
+private fun LearningCard(onOpen: () -> Unit) {
+    val c = Stratas.colors
+    val context = LocalContext.current
+    var access by remember { mutableStateOf(UsageInsights.hasAccess(context)) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { access = UsageInsights.hasAccess(context) }
+    val ins by produceState<Insights?>(null, access) {
+        value = if (access) withContext(Dispatchers.Default) { UsageInsights.compute(context) } else null
+    }
+    StratasCard(Modifier.clickable(enabled = access, onClick = onOpen)) {
+        SectionLabel("What I'm learning", Icons.Outlined.Insights)
+        Spacer(Modifier.height(10.dp))
+        val i = ins
+        when {
+            !access -> {
+                Text("Let Stratas learn your habits", style = MaterialTheme.typography.headlineSmall, color = c.text)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Allow usage access and Stratas notices when you're on your phone, on what, and what pulls you back in. It stays on your phone.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = c.subtext,
+                )
+                Spacer(Modifier.height(16.dp))
+                AccentButton("Allow usage access", { UsageInsights.openAccessSettings(context) })
+            }
+            i == null -> Text("Looking at your last few days…", style = MaterialTheme.typography.bodyMedium, color = c.subtext)
+            else -> {
+                Text(
+                    duration(i.today?.screenMs ?: 0) + " today",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = c.text,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text("Usually ${duration(i.screenPerDay)} a day", style = MaterialTheme.typography.bodyMedium, color = c.subtext)
+                Spacer(Modifier.height(10.dp))
+                Fact("Busiest hour: ${hourName(i.peakHour)}")
+                i.apps.firstOrNull { it.distracting }?.let { Fact("${it.label} takes ${duration(it.millisPerDay)} a day") }
+                Spacer(Modifier.height(12.dp))
+                AccentButton("See everything", onOpen)
+            }
         }
     }
 }
