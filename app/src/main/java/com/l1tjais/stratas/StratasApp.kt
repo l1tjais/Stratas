@@ -1,0 +1,12 @@
+package com.l1tjais.stratas
+
+import android.app.Application
+import com.l1tjais.stratas.update.UpdateWorker
+
+class StratasApp : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        // Quietly look for new versions in the background a few times a day.
+        UpdateWorker.schedule(this)
+    }
+}
